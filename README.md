@@ -550,6 +550,37 @@ Back is no longer something to remember before looking the next thing up.
 Emptying the box is not a search for anything and leaves the screen alone. On a
 window wide enough to hold both, nothing moves: the list is already there.
 
+## In a terminal
+
+```
+node cli.js              # the shelf, the passages and the dictionary
+node cli.js petrichor    # look one word up and exit
+```
+
+`cli.js` reads what the repo holds — `docs/books/` and `docs/data.json` — so a
+`git pull` is how it picks up what the sheet published. No dependencies. A book
+read out of a PDF comes a printed line at a time; the terminal joins a line
+that does not end a sentence onto the next one that starts in lower case, so
+it reads in paragraphs.
+
+| Key | Does |
+| --- | --- |
+| `↑` `↓` / `j` `k` | move, or scroll a line |
+| `Enter` | open |
+| `Space` `b` / `PgDn` `PgUp` | turn the page |
+| `n` `p` | next / previous chapter or passage |
+| `g` `G` | start / end of the chapter |
+| `/` | look a word up; the card opens under the page, `Esc` closes it |
+| `q` `Esc` | back |
+
+Where you stopped in each chapter is kept in `~/.engrowdict-cli.json`. Books
+added in a browser live in that browser's storage and are not here: only the
+ones saved to the site are.
+
+Windows Terminal, the VS Code terminal and PowerShell all work. Git Bash's own
+window (mintty) does not hand keys over one at a time; run it as
+`winpty node cli.js` there.
+
 ## Installing it on a phone
 
 The static copy is a PWA: `docs/manifest.webmanifest`, `docs/sw.js` and three

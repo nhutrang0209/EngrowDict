@@ -1,0 +1,405 @@
+#!/usr/bin/env node
+/* EngrowDict in a terminal.
+
+     node cli.js                 the shelf, the passages and the dictionary
+     node cli.js <word>          look one word up and exit
+
+   Reads what this repo already holds: docs/books/ for the books and
+   docs/data.json for the passages and the 12k-entry notebook. A `git pull`
+   is how it gets what Sync in the sheet published. No dependencies.
+
+   Keys, everywhere: ↑ ↓ (or j k) move, Enter opens, q or Esc goes back,
+   / looks a word up. In the reader: Space / PgDn and b / PgUp turn the page,
+   n and p change chapter, g and G jump to the start and the end. Where you
+   stopped in each chapter is kept in ~/.engrowdict-cli.json. */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const ROOT = __dirname;
+const DOCS = path.join(ROOT, 'docs');
+const PLACE_FILE = path.join(os.homedir(), '.engrowdict-cli.json');
+
+/* ---- the data ------------------------------------------------------------ */
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { return fallback; }
+}
+
+let DATA = null;
+function data() {
+  if (!DATA) DATA = readJson(path.join(DOCS, 'data.json'), { entries: [], readings: [] });
+  return DATA;
+}
+
+function shelf() {
+  return readJson(path.join(DOCS, 'books', 'index.json'), []);
+}
+
+function bookText(slug) {
+  return readJson(path.join(DOCS, 'books', slug + '.json'), null);
+}
+
+/* Vietnamese without its marks, so `mui dat` finds what `mùi đất` does. */
+function norm(s) {
+  return String(s || '').toLowerCase().normalize('NFD')
+    .replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').trim();
+}
+
+/* A book read out of a PDF arrives a printed line at a time: "a single man
+   in" / "possession of a good fortune". A line that does not end a sentence,
+   followed by one that starts in lower case, is the same paragraph. */
+function joinLines(paras) {
+  const out = [];
+  for (const raw of paras) {
+    const t = String(typeof raw === 'string' ? raw : raw.text || '').trim();
+    if (!t) continue;
+    const prev = out[out.length - 1];
+    if (prev && !/[.!?:;"”’)\]]$/.test(prev) && /^[a-z(,;]/.test(t)) {
+      out[out.length - 1] = prev + ' ' + t;
+    } else {
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+/* ---- looking a word up ---------------------------------------------------- */
+
+function lookup(q, limit) {
+  const want = norm(q);
+  if (!want) return [];
+  const entries = data().entries;
+  const exact = [], starts = [], inside = [];
+  for (const e of entries) {
+    const w = norm(e.word);
+    if (w === want) exact.push(e);
+    else if (w.startsWith(want)) starts.push(e);
+    else if (want.length > 2 && e.senses && e.senses.some(s => norm(s.vi).includes(want))) inside.push(e);
+  }
+  starts.sort((a, b) => a.word.length - b.word.length);
+  // a meaning that is the whole of what was typed beats one that merely holds it
+  const viRank = e => Math.min(...e.senses.map(s => {
+    const v = norm(s.vi);
+    return v === want ? 0 : v.startsWith(want) ? 1 : v.includes(want) ? 2 + v.length / 1000 : 9;
+  }));
+  inside.sort((a, b) => viRank(a) - viRank(b));
+  return exact.concat(starts, inside).slice(0, limit || 8);
+}
+
+function entryLines(e, width) {
+  const lines = [];
+  let head = C.bold(e.word);
+  if (e.pos) head += ' ' + C.dim(e.pos + '.');
+  if (e.ipa) head += ' ' + C.cyan(e.ipa);
+  lines.push(head);
+  (e.senses || []).forEach((s, i) => {
+    const n = e.senses.length > 1 ? (i + 1) + '. ' : '';
+    if (s.vi) {
+      wrap(s.vi, width - 2 - n.length).forEach((l, k) =>
+        lines.push('  ' + (k ? ' '.repeat(n.length) : n) + C.green(l)));
+    }
+    if (s.def) wrap(s.def, width - 4).forEach(l => lines.push('    ' + C.dim(l)));
+    (s.eg || []).slice(0, 2).forEach(x => wrap('“' + x + '”', width - 4).forEach(l => lines.push('    ' + C.italic(l))));
+  });
+  return lines;
+}
+
+/* ---- the screen ----------------------------------------------------------- */
+
+const tty = process.stdout.isTTY;
+const esc = code => s => (tty ? '\x1b[' + code + 'm' + s + '\x1b[0m' : s);
+const C = {
+  bold: esc('1'), dim: esc('2'), italic: esc('3'), inverse: esc('7'),
+  cyan: esc('36'), green: esc('32'), yellow: esc('33'), red: esc('31'),
+};
+
+function size() {
+  return { cols: process.stdout.columns || 80, rows: process.stdout.rows || 24 };
+}
+
+/* Word wrap to a width. Words longer than the line are cut, not lost. */
+function wrap(text, width) {
+  const out = [];
+  let line = '';
+  for (let word of String(text).split(/\s+/)) {
+    if (!word) continue;
+    while (word.length > width) {
+      if (line) { out.push(line); line = ''; }
+      out.push(word.slice(0, width));
+      word = word.slice(width);
+    }
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= width) line += ' ' + word;
+    else { out.push(line); line = word; }
+  }
+  if (line) out.push(line);
+  return out.length ? out : [''];
+}
+
+function paint(lines, status) {
+  const { rows } = size();
+  const body = lines.slice(0, rows - 1);
+  while (body.length < rows - 1) body.push('');
+  process.stdout.write('\x1b[H\x1b[2J' + body.join('\n') + '\n' + C.inverse(' ' + status + ' '));
+}
+
+/* ---- keys ----------------------------------------------------------------- */
+
+let onKey = null;
+function keyName(buf) {
+  const s = buf.toString('utf8');
+  const map = {
+    '\x1b[A': 'up', '\x1b[B': 'down', '\x1b[C': 'right', '\x1b[D': 'left',
+    '\x1b[5~': 'pgup', '\x1b[6~': 'pgdn', '\x1b[H': 'home', '\x1b[F': 'end',
+    '\x1b[1~': 'home', '\x1b[4~': 'end', '\r': 'enter', '\n': 'enter',
+    '\x1b': 'esc', '\x7f': 'backspace', '\b': 'backspace', '\x03': 'ctrl-c', ' ': 'space',
+  };
+  return map[s] || s;
+}
+
+/* A line typed at the foot of the screen: the word to look up. */
+function ask(prompt, done) {
+  let typed = '';
+  const { rows } = size();
+  const draw = () => process.stdout.write('\x1b[' + rows + ';1H\x1b[2K' + C.yellow(prompt) + typed);
+  draw();
+  onKey = k => {
+    if (k === 'enter') { onKey = null; done(typed.trim()); return; }
+    if (k === 'esc') { onKey = null; done(''); return; }
+    if (k === 'backspace') typed = typed.slice(0, -1);
+    else if (k.length >= 1 && !k.startsWith('\x1b') && k >= ' ') typed += k;
+    draw();
+  };
+}
+
+/* ---- the places the reader goes ------------------------------------------- */
+
+const stack = [];
+function go(screen) { stack.push(screen); screen.draw(); }
+function back() {
+  stack.pop();
+  if (!stack.length) quit();
+  else stack[stack.length - 1].draw();
+}
+function top() { return stack[stack.length - 1]; }
+
+/* A list to pick from: the shelf, a book's contents, the passages. */
+function listScreen(title, items, open) {
+  let at = 0, first = 0;
+  const s = {
+    draw() {
+      const { cols, rows } = size();
+      const room = rows - 4;
+      if (at < first) first = at;
+      if (at >= first + room) first = at - room + 1;
+      const lines = [C.bold(title), ''];
+      items.slice(first, first + room).forEach((it, i) => {
+        const k = first + i;
+        const label = (String(k + 1).padStart(3) + '  ' + it.label).slice(0, cols - 2);
+        const note = it.note ? C.dim('  ' + it.note) : '';
+        lines.push(k === at ? C.inverse(label) + note : label + note);
+      });
+      paint(lines, '↑↓ move · Enter open · / look up · q back');
+    },
+    key(k) {
+      if (k === 'up' || k === 'k') at = Math.max(0, at - 1);
+      else if (k === 'down' || k === 'j') at = Math.min(items.length - 1, at + 1);
+      else if (k === 'pgdn' || k === 'space') at = Math.min(items.length - 1, at + size().rows - 5);
+      else if (k === 'pgup') at = Math.max(0, at - size().rows + 5);
+      else if (k === 'enter' && items[at]) { open(items[at], at); return; }
+      else if (/^[1-9]$/.test(k)) {
+        // a number goes to that row; a second digit right after makes it two
+        const n = Number(k) - 1;
+        if (n < items.length) at = n;
+      }
+      s.draw();
+    },
+  };
+  return s;
+}
+
+function readPlaces() { return readJson(PLACE_FILE, {}); }
+function keepPlace(id, line) {
+  const all = readPlaces();
+  all[id] = line;
+  try { fs.writeFileSync(PLACE_FILE, JSON.stringify(all)); } catch (err) { /* read-only home */ }
+}
+
+/* A chapter or a passage, a screen at a time. */
+function readerScreen(doc) {
+  // doc: { id, title, meta, paras, prev(), next() }
+  let lines = [], at = 0, width = 0, popup = null;
+  function layout() {
+    const { cols } = size();
+    width = Math.min(cols - 4, 88);
+    lines = ['', C.bold(doc.title), C.dim(doc.meta), ''];
+    for (const p of doc.paras) {
+      wrap(p, width).forEach(l => lines.push(l));
+      lines.push('');
+    }
+  }
+  const s = {
+    ownsSlash: true,
+    closeCard() { if (!popup) return false; popup = null; s.draw(); return true; },
+    draw() {
+      layout();
+      const { rows, cols } = size();
+      const room = rows - 1 - (popup ? popup.length + 1 : 0);
+      at = Math.max(0, Math.min(at, Math.max(0, lines.length - room)));
+      const pad = ' '.repeat(Math.max(0, Math.floor((cols - width) / 2)));
+      const view = lines.slice(at, at + room).map(l => pad + l);
+      if (popup) {
+        while (view.length < room) view.push('');
+        view.push(C.dim('─'.repeat(Math.min(cols, width + pad.length * 2))));
+        popup.forEach(l => view.push(pad + l));
+      }
+      const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
+      paint(view, pct + '% · Space/b page · n/p chapter · / look up · q back');
+      keepPlace(doc.id, at);
+    },
+    key(k) {
+      const room = size().rows - 2;
+      if (popup && k === 'enter') { popup = null; s.draw(); return; }
+      if (k === 'down' || k === 'j') at++;
+      else if (k === 'up' || k === 'k') at--;
+      else if (k === 'space' || k === 'pgdn' || k === 'right') at += room - 2;
+      else if (k === 'b' || k === 'pgup' || k === 'left') at -= room - 2;
+      else if (k === 'g' || k === 'home') at = 0;
+      else if (k === 'G' || k === 'end') at = lines.length;
+      else if (k === 'n' && doc.next) { const d = doc.next(); if (d) { stack.pop(); go(readerScreen(d)); return; } }
+      else if (k === 'p' && doc.prev) { const d = doc.prev(); if (d) { stack.pop(); go(readerScreen(d)); return; } }
+      else if (k === '/') {
+        ask('look up: ', q => {
+          if (q) {
+            const hits = lookup(q, 3);
+            popup = hits.length
+              ? [].concat(...hits.map(e => entryLines(e, width))).slice(0, Math.floor(size().rows / 2))
+              : [C.dim('Nothing in the notebook for “' + q + '”.')];
+            popup.push(C.dim('Esc or Enter closes this'));
+          }
+          s.draw();
+        });
+        return;
+      }
+      s.draw();
+    },
+  };
+  at = readPlaces()[doc.id] || 0;
+  return s;
+}
+
+/* The dictionary on its own: type, see what it holds. */
+function dictScreen() {
+  let shown = [C.dim('Type a word, English or Vietnamese.')];
+  const s = {
+    ownsSlash: true,
+    draw() {
+      paint([C.bold('Look a word up'), ''].concat(shown), '/ or Enter to type · q back');
+      if (!s.asked) { s.asked = true; s.key('/'); }
+    },
+    key(k) {
+      if (k === '/' || k === 'enter') {
+        ask('look up: ', q => {
+          if (q) {
+            const hits = lookup(q, 6);
+            const w = Math.min(size().cols - 4, 88);
+            shown = hits.length ? [].concat(...hits.map(e => entryLines(e, w).concat(['']))) :
+              [C.dim('Nothing in the notebook for “' + q + '”.')];
+          }
+          s.draw();
+        });
+      }
+    },
+  };
+  return s;
+}
+
+function chapterDoc(book, full, i) {
+  const c = full.chapters[i];
+  return {
+    id: 'b:' + book.slug + '#' + c.n,
+    title: c.title,
+    meta: 'Chapter ' + c.n + ' of ' + book.title,
+    paras: joinLines(c.paras),
+    prev: () => (i > 0 ? chapterDoc(book, full, i - 1) : null),
+    next: () => (i < full.chapters.length - 1 ? chapterDoc(book, full, i + 1) : null),
+  };
+}
+
+function passageDoc(list, i) {
+  const r = list[i];
+  return {
+    id: 'r:' + r.title,
+    title: r.title,
+    meta: 'Passage ' + (r.index || i + 1),
+    paras: (r.paras || []).map(p => (p.mark ? p.mark + '  ' : '') + (p.text || p)),
+    prev: () => (i > 0 ? passageDoc(list, i - 1) : null),
+    next: () => (i < list.length - 1 ? passageDoc(list, i + 1) : null),
+  };
+}
+
+function home() {
+  const books = shelf();
+  const readings = data().readings || [];
+  const items = [
+    { label: 'Books', note: books.length + ' on the shelf', open: () => go(listScreen('Books',
+      books.map(b => ({ label: b.title, note: (b.author || '') + ' · ' + b.chapters.length + ' chapters', b })),
+      it => {
+        const full = bookText(it.b.slug);
+        if (!full) return;
+        go(listScreen(it.b.title, full.chapters.map(c => ({
+          label: c.title, note: c.paras ? c.paras.join(' ').split(/\s+/).length + ' words' : '' })),
+          (_, i) => go(readerScreen(chapterDoc(it.b, full, i)))));
+      })) },
+    { label: 'Passages', note: readings.length + ' to read', open: () => go(listScreen('Passages',
+      readings.map(r => ({ label: r.title })), (_, i) => go(readerScreen(passageDoc(readings, i))))) },
+    { label: 'Dictionary', note: data().entries.length.toLocaleString('en-US') + ' entries',
+      open: () => go(dictScreen()) },
+  ];
+  return listScreen('EngrowDict', items, it => it.open());
+}
+
+/* ---- starting and stopping ------------------------------------------------- */
+
+function quit() {
+  if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  process.stdout.write('\x1b[?25h\x1b[?1049l');      // the cursor and the old screen back
+  process.exit(0);
+}
+
+function main() {
+  const word = process.argv.slice(2).join(' ');
+  if (word) {
+    const hits = lookup(word, 5);
+    const w = Math.min(size().cols - 2, 88);
+    if (!hits.length) console.log('Nothing in the notebook for “' + word + '”.');
+    hits.forEach(e => console.log(entryLines(e, w).join('\n') + '\n'));
+    return;
+  }
+  if (!process.stdin.isTTY) {
+    console.error('Run this in a terminal, or give it a word: node cli.js petrichor');
+    process.exit(1);
+  }
+  process.stdout.write('\x1b[?1049h\x1b[?25l');      // a screen of its own, no cursor
+  process.stdin.setRawMode(true);
+  process.stdin.on('data', buf => {
+    const k = keyName(buf);
+    if (k === 'ctrl-c') return quit();
+    if (onKey) return onKey(k);
+    if (k === 'q' || k === 'esc') {
+      // Esc first closes a word card over the page, then leaves the page
+      if (top().closeCard && top().closeCard()) return;
+      return back();
+    }
+    // the reader and the dictionary take / themselves; from a list it opens the dictionary
+    if (k === '/' && !top().ownsSlash) { go(dictScreen()); return; }
+    top().key(k);
+  });
+  process.stdout.on('resize', () => top() && top().draw());
+  go(home());
+}
+
+if (require.main === module) main();
+module.exports = { norm, wrap, joinLines, lookup, shelf, bookText, chapterDoc };
