@@ -7012,7 +7012,6 @@
     head.appendChild(x);
     w.appendChild(head);
     w.appendChild(quizBody(r));
-    pullAnswers();
     /* The questions carry as much unfamiliar English as the passage does,
        and more of it per line. Pressing a button or typing in a box leaves
        no selection, so the card stays out of the way of answering. */
@@ -7486,7 +7485,6 @@
     writeAnswers();
     ansStamp()[key] = Date.now();
     writeAnsStamps();
-    sendAnswersSoon(r);
   }
 
   /* The passage, not the pane: the answers belong to the questions, and the
@@ -7499,16 +7497,16 @@
   /* ---- the answers, on every device ---------------------------------------
 
      Answers typed on the laptop were on the laptop. The sheet is the one
-     place every device of the reader's already reaches, so they go there —
-     a tab of their own, one row a passage — and come back down when the
-     questions are opened somewhere else.
+     place every device of the reader's already reaches, so they go there — a
+     tab of their own, one row a passage — but only when the reader presses
+     Sync. Nothing is sent while answering: a set half done is the reader's
+     own business until they say it is ready to go.
 
-     Whoever wrote last wins, passage by passage: each set carries the time it
-     was last changed here, and the newer of the two is the one kept. */
+     The same press brings down what another device sent. Whoever wrote last
+     wins, passage by passage: each set carries the time it was last changed
+     here, and the newer of the two is the one kept. */
   var ANS_AT_KEY = "engrowdict:ans-at:v1";
-  var ansAt = null, ansTimers = {}, ansPulled = 0, ansPulling = false, ansOld = false;
-  var ANS_SEND_WAIT = 1200;              // after the typing stops
-  var ANS_PULL_EVERY = 60000;            // a minute between looks at the sheet
+  var ansAt = null, ansOld = false;
 
   function ansStamp() {
     if (ansAt) return ansAt;
@@ -7523,76 +7521,69 @@
     catch (err) { /* private mode */ }
   }
 
-  function sendAnswersSoon(r) {
-    if (!canWriteSheet() || ansOld || !r || !r.title) return;
-    var key = quizKey(r);
-    clearTimeout(ansTimers[key]);
-    ansTimers[key] = setTimeout(function () {
-      delete ansTimers[key];
-      sendAnswers(r.title, key);
-    }, ANS_SEND_WAIT);
-  }
-
   function sendAnswers(title, key) {
-    callSheet({ action: "answers", passage: title,
-                answers: readAnswers()[key] || {}, at: ansStamp()[key] || Date.now() })
-      .catch(answersRefused);
+    return callSheet({ action: "answers", passage: title,
+                       answers: readAnswers()[key] || {}, at: ansStamp()[key] || Date.now() });
   }
 
   /* A copy of the script older than this page does not know the request. It
      is said once, and the answers go on being kept here as they always were. */
   function answersRefused(err) {
     var why = err && err.message ? err.message : String(err);
-    if (/unknown request/i.test(why) && !ansOld) {
+    if (/unknown request/i.test(why)) {
       ansOld = true;
-      toast("Answers stay on this device until the sheet's Apps Script is updated.");
+      return "answers stay on this device until the sheet's Apps Script is updated";
     }
+    return "the answers could not be synced: " + why;
   }
 
-  function pullAnswers(force) {
-    if (!canWriteSheet() || ansOld || ansPulling) return;
-    if (!force && Date.now() - ansPulled < ANS_PULL_EVERY) return;
-    ansPulling = true;
-    callSheet({ action: "getanswers" }).then(function (res) {
-      ansPulling = false;
-      ansPulled = Date.now();
-      takeAnswers(res.answers || {});
-    }, function (err) {
-      ansPulling = false;
-      ansPulled = Date.now();
-      answersRefused(err);
-    });
+  /* Pressed with Sync: what the sheet holds comes down, what is newer here
+     goes up. Resolves to a line for the toast, or "" when nothing moved. */
+  function syncAnswers() {
+    if (!canWriteSheet()) return Promise.resolve("");
+    return callSheet({ action: "getanswers" }).then(function (res) {
+      return takeAnswers(res.answers || {});
+    }).catch(answersRefused);
   }
 
   function takeAnswers(there) {
-    var all = readAnswers(), at = ansStamp(), changed = false;
-    var byTitle = {};
-    READINGS.forEach(function (r) { if (r && r.title) byTitle[quizKey(r)] = r; });
+    var all = readAnswers(), at = ansStamp(), got = 0;
+    var theirs = {};
     Object.keys(there).forEach(function (title) {
-      var key = "t:" + norm(title), one = there[title] || {};
-      var when = Number(one.at) || 0;
+      theirs["t:" + norm(title)] = there[title] || {};
+    });
+    Object.keys(theirs).forEach(function (key) {
+      var one = theirs[key], when = Number(one.at) || 0;
       if (when <= (at[key] || 0)) return;
       var a = one.a && typeof one.a === "object" ? one.a : {};
       if (Object.keys(a).length) all[key] = a; else delete all[key];
       at[key] = when;
-      changed = true;
+      got++;
     });
-    /* And the other way: a set changed here while the sheet could not be
-       reached is newer than what the sheet holds, so it is sent now. */
-    Object.keys(at).forEach(function (key) {
-      var r = byTitle[key];
-      if (!r) return;
-      var theirs = null;
-      Object.keys(there).forEach(function (t) { if ("t:" + norm(t) === key) theirs = there[t]; });
-      if (!theirs || (Number(theirs.at) || 0) < at[key]) sendAnswers(r.title, key);
+    if (got) {
+      writeAnswers();
+      writeAnsStamps();
+      /* Put up on the questions that are showing, unless the reader is typing
+         into them: the box under the caret is not redrawn out from under it. */
+      var pane = document.getElementById("quiz-pane");
+      if (pane && !pane.contains(document.activeElement)) drawDetail();
+    }
+    /* And the other way: a set changed here since the sheet last heard of it. */
+    var titles = {};
+    READINGS.forEach(function (r) { if (r && r.title) titles[quizKey(r)] = r.title; });
+    var up = Object.keys(at).filter(function (key) {
+      return titles[key] && (!theirs[key] || (Number(theirs[key].at) || 0) < at[key]);
     });
-    if (!changed) return;
-    writeAnswers();
-    writeAnsStamps();
-    /* Put up on the questions that are showing, unless the reader is typing
-       into them: the box under the caret is not redrawn out from under it. */
-    var pane = document.getElementById("quiz-pane");
-    if (pane && !pane.contains(document.activeElement)) drawDetail();
+    var seq = Promise.resolve();
+    up.forEach(function (key) {
+      seq = seq.then(function () { return sendAnswers(titles[key], key); });
+    });
+    return seq.then(function () {
+      var bits = [];
+      if (up.length) bits.push("answers to " + plural(up.length, "passage", "passages") + " sent");
+      if (got) bits.push("answers to " + plural(got, "passage", "passages") + " brought down");
+      return bits.join(", ");
+    });
   }
 
   function passageMenu(r) {
@@ -9794,6 +9785,14 @@
     b.disabled = true;
     b.classList.add("turning");        // the arrows go round while it reads
     banner("Reading the sheet…", null, null);
+    /* The answers ride with the same press, alongside the words. Their line
+       is added to whatever the sync says at the end. */
+    var ansNote = "", ansSaid = false;
+    var answersDone = syncAnswers().then(function (said) { ansNote = said; });
+    function withAnswers(text) {
+      ansSaid = true;
+      return ansNote ? text + " · " + ansNote : text;
+    }
     callSheet({ action: "sync" }).then(function (res) {
       if (res.published) {
         banner("Sheet read, " + plural(res.entries, "entry", "entries")
@@ -9802,7 +9801,10 @@
           .then(function (fresh) {
             applySync(fresh, res.entries);
             document.getElementById("banner").hidden = true;
-            toast("Synced " + plural(res.entries, "entry", "entries") + " from the sheet");
+            return answersDone.then(function () {
+              toast(withAnswers("Synced " + plural(res.entries, "entry", "entries")
+                + " from the sheet"));
+            });
           }, function () {
             banner("The sheet was published, but the site is still serving the old "
               + "copy after a minute of asking. Press Sync again in a moment.",
@@ -9824,6 +9826,11 @@
     }).then(function () {
       b.disabled = false;
       b.classList.remove("turning");
+      /* The words did not get as far as a toast of their own, but the answers
+         may have moved all the same, and that is worth a line. */
+      return answersDone.then(function () {
+        if (ansNote && !ansSaid) toast(ansNote.charAt(0).toUpperCase() + ansNote.slice(1));
+      });
     });
   }
 

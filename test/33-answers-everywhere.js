@@ -2,8 +2,8 @@
 
    They were kept in the browser they were typed in, so a set half answered on
    the laptop was a blank set on the phone. Now they go to the sheet — a tab of
-   their own, one row a passage — and come back down wherever the questions
-   are opened. This runs the real Apps Script against a fake workbook and two
+   their own, one row a passage — when Sync is pressed, and the same press on
+   another device brings them down. This runs the real Apps Script against a fake workbook and two
    browsers against that script, the way two devices share one sheet. */
 const vm = require('vm');
 const { read, boot, ok, done, wait, click, unlockedStore,
@@ -36,9 +36,12 @@ function sheetFetch(old) {
     if (init && init.method === 'POST') {
       const body = JSON.parse(init.body);
       posts.push(body.action);
-      const said = old && /answers/.test(body.action)
-        ? JSON.stringify({ ok: false, error: 'Unknown request' })
-        : sandbox.__doPost({ postData: { contents: init.body } });
+      // publishing the words is 09-sync-button.js's business, not this one's
+      const said = body.action === 'sync'
+        ? JSON.stringify({ ok: true, published: false, data: null, error: 'not under test' })
+        : old && /answers/.test(body.action)
+          ? JSON.stringify({ ok: false, error: 'Unknown request' })
+          : sandbox.__doPost({ postData: { contents: init.body } });
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(said)) });
     }
     const d = JSON.parse(JSON.stringify(base));
@@ -62,8 +65,16 @@ async function openQuestions(g) {
   await wait(150);
 }
 
+async function pressSync(g) {
+  click(g.window, g.doc.getElementById('sync-sheet'));
+  await wait(300);
+}
+
 const pressed = g => [...g.doc.querySelectorAll('#quiz-pane .qrow')]
   .map(row => (row.querySelector('.opt[aria-pressed="true"]') || {}).textContent || '-');
+const toastOf = g => { const t = g.doc.getElementById('toast'); return t && !t.hidden ? t.textContent : ''; };
+const pick = (g, row, word) => [...g.doc.querySelectorAll('#quiz-pane .qrow')[row]
+  .querySelectorAll('.opt')].find(b => b.textContent === word);
 
 (async () => {
   const title = base.readings[0].title;
@@ -73,52 +84,58 @@ const pressed = g => [...g.doc.querySelectorAll('#quiz-pane .qrow')]
   await wait(900);
   await openQuestions(laptop);
   ok('the questions are open on the laptop', !!laptop.doc.getElementById('quiz-pane'));
-  const falseOpt = [...laptop.doc.querySelectorAll('#quiz-pane .qrow')[0]
-    .querySelectorAll('.opt')].find(b => b.textContent === 'FALSE');
-  click(laptop.window, falseOpt);
+  posts = [];
+  click(laptop.window, pick(laptop, 0, 'FALSE'));
   await wait(1600);
+  ok('answering sends nothing anywhere: the answers are the reader\'s until they say so',
+     posts.length === 0 && !held()[title], posts.join(', ') || 'nothing sent');
+
+  await pressSync(laptop);
   const row = held()[title];
-  ok('an answer goes to the sheet once the typing stops',
+  ok('Sync sends them to the sheet',
      !!row && row.a['1'] === 'FALSE', JSON.stringify(row));
-  ok('  with the time it was given, every digit of it',
+  ok('  with the time they were given, every digit of it',
      !!row && row.at > 1e12, row && String(row.at));
+  ok('  and says so', /answers to 1 passage sent/i.test(toastOf(laptop)), toastOf(laptop));
 
   /* --- the phone, which has never seen this passage -------------------------- */
   const phone = device();
   await wait(900);
+  posts = [];
   await openQuestions(phone);
-  ok('another device opening the questions finds the answer there',
+  ok('another device opening the questions asks the sheet for nothing',
+     posts.length === 0 && pressed(phone)[0] === '-', posts.join(', ') || pressed(phone).join(' | '));
+  await pressSync(phone);
+  ok('  and its Sync brings the answer down, onto the questions already open',
      pressed(phone)[0] === 'FALSE', pressed(phone).join(' | '));
+  ok('  saying so', /brought down/.test(toastOf(phone)), toastOf(phone));
 
-  const trueOpt = [...phone.doc.querySelectorAll('#quiz-pane .qrow')[1]
-    .querySelectorAll('.opt')].find(b => b.textContent === 'TRUE');
-  click(phone.window, trueOpt);
-  await wait(1600);
+  click(phone.window, pick(phone, 1, 'TRUE'));
+  await wait(30);
+  await pressSync(phone);
 
   const again = device();
   await wait(900);
+  await pressSync(again);
   await openQuestions(again);
-  ok('  and what the phone added comes back to the next one too',
+  ok('what the phone added reaches the next device too',
      pressed(again).join(',') === 'FALSE,TRUE', pressed(again).join(' | '));
 
   /* --- the older write loses ----------------------------------------------- */
   const stale = JSON.parse(sandbox.__doPost({ postData: { contents: JSON.stringify({
     key: KEY, action: 'answers', passage: title, answers: {}, at: 1000 }) } }));
   ok('a write older than the one the sheet holds is not allowed to undo it',
-     stale.stale === true
-     && held()[title].a['2'] === 'TRUE',
-     JSON.stringify(stale));
+     stale.stale === true && held()[title].a['2'] === 'TRUE', JSON.stringify(stale));
 
   /* --- a script older than the page ---------------------------------------- */
   const behind = device(true);
   await wait(900);
   await openQuestions(behind);
-  await wait(60);
-  const said = behind.doc.querySelector('.toast');
-  ok('a script that does not know the request is said once, and the page goes on',
-     !!behind.doc.getElementById('quiz-pane')
-     && /Apps Script/.test((said || {}).textContent || ''),
-     (said || {}).textContent || 'no toast');
+  click(behind.window, pick(behind, 0, 'TRUE'));
+  await pressSync(behind);
+  ok('a script that does not know the request is said, and the answers stay here',
+     /Apps Script/.test(toastOf(behind)) && pressed(behind)[0] === 'TRUE',
+     toastOf(behind) || 'no toast');
 
   const ping = JSON.parse(sandbox.__doPost({ postData: { contents: JSON.stringify({
     key: KEY, action: 'ping' }) } }));

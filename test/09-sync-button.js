@@ -78,8 +78,13 @@ function page(store, posts, reply, dataNow) {
   click(a.window, a.doc.getElementById('sync-sheet'));
   await wait(400);
 
-  ok('Sync asks the script to sync', posts.length === 1 && posts[0].body.action === 'sync',
-     JSON.stringify(posts[0] && posts[0].body).slice(0, 60));
+  // the answers to the questions ride along on the same press, in a request of their own
+  const syncs = posts.filter(p => p.body.action === 'sync');
+  ok('Sync asks the script to sync', syncs.length === 1,
+     posts.map(p => p.body.action).join(', '));
+  ok('  and asks for the answers kept there too',
+     posts.some(p => p.body.action === 'getanswers'),
+     posts.map(p => p.body.action).join(', '));
   ok('the request carries the key', posts[0].body.key === CFG.key);
   ok('the page picks up the republished data',
      a.doc.getElementById('count').textContent.includes(PLUS1),
@@ -143,7 +148,7 @@ function page(store, posts, reply, dataNow) {
   await wait(1800);
   ok('  and when it catches up the dictionary follows, on the one press',
      late.doc.getElementById('count').textContent.includes(PLUS1) &&
-     postsSlow.length === 1,
+     postsSlow.filter(p => p.body.action === 'sync').length === 1,
      late.doc.getElementById('count').textContent + ' after ' + postsSlow.length + ' sync');
   ok('  the banner clears itself', late.doc.getElementById('banner').hidden);
 
