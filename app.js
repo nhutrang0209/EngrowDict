@@ -2464,7 +2464,7 @@
     if (searchBox) searchBox.hidden = view === "translate";
     if (qInput) {
       qInput.placeholder = onPassage() ? "Search by name or by a word inside…"
-        : view === "book" ? "Search the shelf by title or author…"
+        : view === "book" ? "Search by title or author…"
         : "Search a word, a meaning, or Vietnamese…";
     }
     placeSearch();
@@ -2535,9 +2535,16 @@
 
      The same box either way, moved rather than built twice: it carries the
      handlers, the "/" shortcut and whatever is half-typed in it. */
+  /* The Books tab reads the way the Passages tab does: the box that finds a
+     book sits over the shelf it filters, and the bar keeps its middle for
+     looking a word up, which is what you reach for halfway down a chapter. */
+  function searchInList() {
+    return (onPassage() || view === "book") && !narrowScreen();
+  }
+
   function placeSearch() {
     if (!searchBox || !topRow || !listPane) return;
-    var inList = onPassage() && !narrowScreen();
+    var inList = searchInList();
     var want = inList ? listPane : topRow;
     var before = inList ? listPane.firstChild : actsBox;
     if (searchBox.parentNode === want && searchBox.nextSibling === before) return;
@@ -2560,7 +2567,7 @@
      the bar never carries two search boxes at once, nor none. */
   function placeLookup() {
     if (!lookupBox || !topRow || !actsBox) return;
-    var want = onPassage() && !narrowScreen();
+    var want = searchInList();
     if (want === lookupBarOn()) return;
     if (want) topRow.insertBefore(lookupBox, actsBox);
     else {

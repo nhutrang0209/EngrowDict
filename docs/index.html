@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="d3a53ab14e31">
+<meta name="build" content="1b55fa048253">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -4542,7 +4542,7 @@ a.btn[hidden] { display: none; }
     if (searchBox) searchBox.hidden = view === "translate";
     if (qInput) {
       qInput.placeholder = onPassage() ? "Search by name or by a word inside…"
-        : view === "book" ? "Search the shelf by title or author…"
+        : view === "book" ? "Search by title or author…"
         : "Search a word, a meaning, or Vietnamese…";
     }
     placeSearch();
@@ -4613,9 +4613,16 @@ a.btn[hidden] { display: none; }
 
      The same box either way, moved rather than built twice: it carries the
      handlers, the "/" shortcut and whatever is half-typed in it. */
+  /* The Books tab reads the way the Passages tab does: the box that finds a
+     book sits over the shelf it filters, and the bar keeps its middle for
+     looking a word up, which is what you reach for halfway down a chapter. */
+  function searchInList() {
+    return (onPassage() || view === "book") && !narrowScreen();
+  }
+
   function placeSearch() {
     if (!searchBox || !topRow || !listPane) return;
-    var inList = onPassage() && !narrowScreen();
+    var inList = searchInList();
     var want = inList ? listPane : topRow;
     var before = inList ? listPane.firstChild : actsBox;
     if (searchBox.parentNode === want && searchBox.nextSibling === before) return;
@@ -4638,7 +4645,7 @@ a.btn[hidden] { display: none; }
      the bar never carries two search boxes at once, nor none. */
   function placeLookup() {
     if (!lookupBox || !topRow || !actsBox) return;
-    var want = onPassage() && !narrowScreen();
+    var want = searchInList();
     if (want === lookupBarOn()) return;
     if (want) topRow.insertBefore(lookupBox, actsBox);
     else {

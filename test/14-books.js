@@ -162,7 +162,16 @@ const BOOK = {
   await wait(30);
 
   ok('the search box says what it searches here',
-     q.placeholder.includes('shelf'), q.placeholder);
+     q.placeholder.includes('title'), q.placeholder);
+  {
+    const sb = q.closest('.search');
+    ok('  and sits over the shelf, as it does over the passages',
+       sb.classList.contains('in-list') && !sb.parentNode.classList.contains('top'),
+       sb.parentNode.className);
+    const lk = doc.getElementById('lookup-bar');
+    ok('  leaving the bar to look a word up',
+       !!lk && lk.parentNode.classList.contains('top'), lk ? 'elsewhere' : 'missing');
+  }
 
   /* --- a book added on this device ----------------------------------------- */
   // The reading of an uploaded file is bookify.js, which 15-book-import.js
