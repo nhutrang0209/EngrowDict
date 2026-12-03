@@ -33,12 +33,18 @@ const BOOK = {
 };
 
 (async () => {
-  let bookAsked = 0, shelfUp = true;
+  let bookAsked = 0, shelfUp = true, googleAsked = 0;
   const a = boot({
     html: shell, full: true,
     url: 'https://nhutrang0209.github.io/EngrowDict/',
     fetchStub: url => {
       const u = String(url);
+      if (u.includes('translate.googleapis.com')) {
+        googleAsked++;
+        const q = decodeURIComponent(u.split('&q=')[1] || '');
+        return Promise.resolve({ ok: true, status: 200,
+          json: () => Promise.resolve([[['VI ' + q, q]]]) });
+      }
       if (u.includes('books/index.json')) {
         return shelfUp
           ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(SHELF) })
@@ -132,9 +138,47 @@ const BOOK = {
   ok('Contents goes back to the chapter list',
      doc.querySelectorAll('.toc-row').length === 2 && !doc.querySelector('.read .prose'));
 
-  /* --- looking a word up inside a chapter --------------------------------- */
+  /* --- a chapter in Vietnamese, beside the English -------------------------- */
   click(w, doc.querySelector('.toc-row'));
   await wait(60);
+  const trItem = doc.getElementById('chapter-translate');
+  ok('a chapter has a menu with Translate in it, as a passage does', !!trItem);
+  click(w, trItem);
+  await wait(120);
+  ok('  which opens the Vietnamese beside the chapter',
+     !!doc.querySelector('.readsplit #ai-pane'));
+  ok('  by Google Translate, paragraph for paragraph',
+     doc.querySelectorAll('#ai-body .ai-para .vi').length === 2 &&
+     doc.querySelector('#ai-body .ai-para .vi').textContent.startsWith('VI Mr. and Mrs.'),
+     doc.querySelector('#ai-body .ai-para .vi')?.textContent);
+  ok('  the heading translated too',
+     (doc.querySelector('#ai-body .ai-h1')?.textContent || '').startsWith('VI THE BOY'),
+     doc.querySelector('#ai-body .ai-h1')?.textContent);
+  ok('  saying whose words they are, without apologising for them',
+     (doc.getElementById('ai-by')?.textContent || '').includes('Google') &&
+     !doc.querySelector('#ai-body .ai-note'),
+     doc.getElementById('ai-by')?.textContent);
+  ok('  and the pair take the whole pane',
+     doc.getElementById('detail-inner').className.includes('split'));
+  {
+    const nx = [...doc.querySelectorAll('.entry-nav button')].find(b => b.textContent === 'Next');
+    click(w, nx);
+    await wait(40);
+    ok('the next chapter opens on its own, without the last one\'s Vietnamese',
+       !doc.getElementById('ai-pane'));
+    const pv = [...doc.querySelectorAll('.entry-nav button')].find(b => b.textContent === 'Previous');
+    const before = googleAsked;
+    click(w, pv);
+    await wait(40);
+    ok('  and going back finds the translation kept, asked for nothing again',
+       !!doc.getElementById('ai-pane') && googleAsked === before,
+       (googleAsked - before) + ' new requests');
+    click(w, doc.getElementById('ai-close'));
+    await wait(30);
+    ok('  × puts it away', !doc.getElementById('ai-pane'));
+  }
+
+  /* --- looking a word up inside a chapter --------------------------------- */
   const p = doc.querySelector('.read .prose p');
   const range = doc.createRange();
   range.selectNodeContents(p);

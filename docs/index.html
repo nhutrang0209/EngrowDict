@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="1b55fa048253">
+<meta name="build" content="1611649a2666">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2974,6 +2974,7 @@ a.btn[hidden] { display: none; }
     }
     if (view === "book") {
       host.appendChild(selectedBook ? bookView(selectedBook) : blankView());
+      if (host.querySelector(".readsplit")) host.className = "detail-inner wide split";
       restorePlace();
       return;
     }
@@ -5134,7 +5135,7 @@ a.btn[hidden] { display: none; }
        are two columns whose first lines are level, which is the whole reason
        for reading them side by side. On its own the passage keeps the button
        floating over the prose, where it costs no room. */
-    var beside = onPassage() && rightPanes(r).length > 0;
+    var beside = (onPassage() || view === "book") && rightPanes(r).length > 0;
     if (onPassage() && (mayAdd() || beside)) {
       var nav = el("div", "entry-nav" + (beside ? " read-head" : ""));
       if (beside) nav.appendChild(el("span", "ai-title", "English"));
@@ -5518,7 +5519,10 @@ a.btn[hidden] { display: none; }
      What comes back is kept, too. Pressing a tab and coming back used to mean
      asking — and paying — for the same translation again. */
   var AI_BATCH = 4;
-  var AI_KEEP = 6;                        // passages kept, oldest dropped first
+  /* Twelve rather than six now that a chapter of a book can be translated
+     too: a reader working through a book would otherwise push every passage's
+     translation out within an evening. */
+  var AI_KEEP = 12;                       // passages and chapters kept, oldest dropped first
   var AI_STORE_KEY = "engrowdict:aitr:v1";
 
   function aiStore() {
@@ -5557,6 +5561,7 @@ a.btn[hidden] { display: none; }
     all[r.id] = {
       stamp: aiStamp(r), at: Date.now(),
       by: aiPane.by, paras: aiPane.paras, shut: !!(done === "shut"),
+      plain: !!aiPane.plain,
       /* The title is kept beside the English it was made from rather than
          folded into the stamp above. Putting it in the stamp would have thrown
          away every translation already paid for, on the day this page learned
@@ -5579,6 +5584,27 @@ a.btn[hidden] { display: none; }
     if (!all[r.id]) return;
     all[r.id].shut = !!yes;
     aiStoreWrite(all);
+  }
+
+  /* A chapter of a book is put into Vietnamese by Google Translate and
+     nothing else. It is a chapter, not a passage: five thousand words, where
+     the model would be minutes and somebody's API key, and the reader asked
+     for it to be quick. Same column, same pairing paragraph for paragraph. */
+  function openPlainPane(r) {
+    var kept = aiKept(r);
+    if (kept && kept.paras && kept.paras.length) {
+      aiPane = { id: r.id, state: "done", paras: kept.paras, by: kept.by || "",
+                 msg: "", title: aiKeptTitle(r, kept), plain: true, machine: true };
+      aiShut(r, false);
+      drawDetail();
+      syncAiScroll();
+      return;
+    }
+    if (aiPane && aiPane.id === r.id) { drawDetail(); return; }
+    aiPane = { id: r.id, state: "working", paras: [], by: "", msg: "", done: 0,
+               title: "", plain: true, machine: true };
+    drawDetail();
+    runAiTranslate(r);
   }
 
   function openAiPane(r) {
@@ -5610,6 +5636,7 @@ a.btn[hidden] { display: none; }
     if (!kept || kept.shut || !kept.paras || !kept.paras.length) return;
     aiPane = { id: r.id, state: "done", paras: kept.paras, by: kept.by || "",
                msg: "", title: aiKeptTitle(r, kept) };
+    if (kept.plain) { aiPane.plain = aiPane.machine = true; return; }
     /* The way most translations are seen again is this one — a passage opened
        from the list, not from the menu — so a heading still owing is fetched
        here too, or the passages kept from before titles would never get one. */
@@ -5617,8 +5644,8 @@ a.btn[hidden] { display: none; }
   }
 
   function closeAiPane() {
-    var r = selectedRead;
-    if (r) aiShut(r, true);
+    // by the pane's own id: in a book there is no selectedRead, only a chapter
+    if (aiPane) aiShut({ id: aiPane.id }, true);
     aiPane = null;
     drawDetail();
   }
@@ -5669,13 +5696,17 @@ a.btn[hidden] { display: none; }
     function byMachine(from, batch) {
       var got = [], via = "";
       var seq = Promise.resolve();
-      batch.forEach(function (line, i) {
-        seq = seq.then(function () {
-          return translateLong(line, "en", "vi").then(function (one) {
-            got[i] = one.text;
-            via = one.via || via;
-          }, function () { got[i] = ""; });
-        });
+      function one(line, i) {
+        return translateLong(line, "en", "vi").then(function (it) {
+          got[i] = it.text;
+          via = it.via || via;
+        }, function () { got[i] = ""; });
+      }
+      /* A chapter asks for its batch all at once: it is only Google, and a
+         hundred paragraphs one after another is a minute of waiting. */
+      if (aiPane && aiPane.plain) seq = Promise.all(batch.map(one));
+      else batch.forEach(function (line, i) {
+        seq = seq.then(function () { return one(line, i); });
       });
       seq.then(function () {
         if (!aiPane || aiPane.id !== want) return;
@@ -5702,7 +5733,7 @@ a.btn[hidden] { display: none; }
         syncAiScroll();
         return;
       }
-      var from = at, batch = lines.slice(at, at + AI_BATCH);
+      var from = at, batch = lines.slice(at, at + (aiPane.plain ? 8 : AI_BATCH));
       at += batch.length;
       if (aiPane.machine) { byMachine(from, batch); return; }
       callSheet({ action: "aitranslate", paras: batch }).then(function (res) {
@@ -5766,8 +5797,9 @@ a.btn[hidden] { display: none; }
     again.disabled = aiPane.state === "working";
     again.disabled = aiPane.state === "working";
     again.addEventListener("click", function () {
+      var plain = !!aiPane.plain;
       aiPane = { id: r.id, state: "working", paras: [], by: "", msg: "",
-                 done: 0, title: "", from: [], machine: false, why: "" };
+                 done: 0, title: "", from: [], machine: plain, why: "", plain: plain };
       aiShut(r, false);
       drawDetail();
       runAiTranslate(r);
@@ -5793,7 +5825,8 @@ a.btn[hidden] { display: none; }
       }
       /* Not a failure, so not in the colour of one: the passage is all here,
          and the line says which of it the model did not do. */
-      if (aiPane.machine && aiPane.state !== "failed" && aiPane.state !== "part") {
+      if (aiPane.machine && !aiPane.plain
+        && aiPane.state !== "failed" && aiPane.state !== "part") {
         body.appendChild(el("p", "ai-note",
           "The model would not answer, so the rest of this is machine "
           + "translation. Press ↻ to ask it again."));
@@ -9775,14 +9808,26 @@ a.btn[hidden] { display: none; }
     }
     if (at < 0) { openChapter = 0; return contentsView(book); }
     var c = full.chapters[at];
-    var w = readingView(chapterAsPassage(book, c), "Chapter " + c.n + " of " + book.title);
+    var r = chapterAsPassage(book, c);
+    /* Another chapter, another translation: the one that was open belongs to
+       the chapter it was made of, and this one may have its own kept. */
+    if (!aiPane || aiPane.id !== r.id) {
+      aiPane = null;
+      if (canTranslate()) restoreAiPane(r);
+    }
+    var beside = !!(aiPane && aiPane.id === r.id);
+    var w = readingView(r, "Chapter " + c.n + " of " + book.title);
 
     function toContents() { openChapter = 0; drawDetail(); }
-    var top = el("div", "entry-nav");
+    var top = el("div", "entry-nav" + (beside ? " read-head" : ""));
     var up = el("button", "btn", "← Contents");
     up.type = "button";
     up.addEventListener("click", toContents);
     top.appendChild(up);
+    if (canTranslate()) {
+      top.appendChild(el("span", "grow"));
+      top.appendChild(chapterMenu(r));
+    }
     w.insertBefore(top, w.firstChild);
 
     var nav = el("div", "entry-nav");
@@ -9805,7 +9850,28 @@ a.btn[hidden] { display: none; }
       nav.appendChild(b);
     });
     w.appendChild(nav);
-    return w;
+    if (!beside) return w;
+    var split = el("div", "readsplit");
+    split.dataset.panes = "1";
+    split.dataset.pane = "ai";
+    split.appendChild(w);
+    split.appendChild(paneSplitter("ai"));
+    split.appendChild(aiPaneView(r, null));
+    return split;
+  }
+
+  /* What can be done to a chapter, behind the same ☰ a passage has. */
+  function chapterMenu(r) {
+    var m = makeMenu("☰", "Options for this chapter");
+    var tr = el("button", "menu-item", "Translate (Google)");
+    tr.type = "button";
+    tr.id = "chapter-translate";
+    tr.addEventListener("click", function () {
+      m.close();
+      openPlainPane(r);
+    });
+    m.menu.appendChild(tr);
+    return m.wrap;
   }
 
   function bookView(book) {
