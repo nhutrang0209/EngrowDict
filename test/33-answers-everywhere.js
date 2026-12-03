@@ -2,8 +2,9 @@
 
    They were kept in the browser they were typed in, so a set half answered on
    the laptop was a blank set on the phone. Now they go to the sheet — a tab of
-   their own, one row a passage — when Sync is pressed, and the same press on
-   another device brings them down. This runs the real Apps Script against a fake workbook and two
+   their own, one row a passage — when the ⇡ over the questions is pressed,
+   and Sync on another device brings them down, Sync being the button that
+   reads the sheet and nothing else. This runs the real Apps Script against a fake workbook and two
    browsers against that script, the way two devices share one sheet. */
 const vm = require('vm');
 const { read, boot, ok, done, wait, click, unlockedStore,
@@ -65,6 +66,11 @@ async function openQuestions(g) {
   await wait(150);
 }
 
+async function pressPush(g) {
+  click(g.window, g.doc.getElementById('quiz-push'));
+  await wait(150);
+}
+
 async function pressSync(g) {
   click(g.window, g.doc.getElementById('sync-sheet'));
   await wait(300);
@@ -91,12 +97,18 @@ const pick = (g, row, word) => [...g.doc.querySelectorAll('#quiz-pane .qrow')[ro
      posts.length === 0 && !held()[title], posts.join(', ') || 'nothing sent');
 
   await pressSync(laptop);
+  ok('Sync only reads: it does not send the answers up',
+     !held()[title] && posts.indexOf('answers') < 0, posts.join(', '));
+
+  ok('the questions carry a button to send them',
+     !!laptop.doc.getElementById('quiz-push'));
+  await pressPush(laptop);
   const row = held()[title];
-  ok('Sync sends them to the sheet',
+  ok('  which sends the answers of this passage to the sheet',
      !!row && row.a['1'] === 'FALSE', JSON.stringify(row));
   ok('  with the time they were given, every digit of it',
      !!row && row.at > 1e12, row && String(row.at));
-  ok('  and says so', /answers to 1 passage sent/i.test(toastOf(laptop)), toastOf(laptop));
+  ok('  and says so', /sent to the sheet/i.test(toastOf(laptop)), toastOf(laptop));
 
   /* --- the phone, which has never seen this passage -------------------------- */
   const phone = device();
@@ -112,7 +124,7 @@ const pick = (g, row, word) => [...g.doc.querySelectorAll('#quiz-pane .qrow')[ro
 
   click(phone.window, pick(phone, 1, 'TRUE'));
   await wait(30);
-  await pressSync(phone);
+  await pressPush(phone);
 
   const again = device();
   await wait(900);
@@ -132,7 +144,7 @@ const pick = (g, row, word) => [...g.doc.querySelectorAll('#quiz-pane .qrow')[ro
   await wait(900);
   await openQuestions(behind);
   click(behind.window, pick(behind, 0, 'TRUE'));
-  await pressSync(behind);
+  await pressPush(behind);
   ok('a script that does not know the request is said, and the answers stay here',
      /Apps Script/.test(toastOf(behind)) && pressed(behind)[0] === 'TRUE',
      toastOf(behind) || 'no toast');

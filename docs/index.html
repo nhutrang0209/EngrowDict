@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="79c8c8a2671e">
+<meta name="build" content="c1840d68f2fe">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -9074,6 +9074,15 @@ a.btn[hidden] { display: none; }
     var head = el("div", "ai-head");
     head.appendChild(tabs || el("span", "ai-title", "Questions"));
     head.appendChild(el("span", "grow"));
+    if (canWriteSheet()) {
+      var up = el("button", "iconbtn", "⇡");
+      up.type = "button";
+      up.id = "quiz-push";
+      up.title = "Send these answers to the sheet";
+      up.setAttribute("aria-label", up.title);
+      up.addEventListener("click", function () { pushAnswers(r, up); });
+      head.appendChild(up);
+    }
     if (mayAdd()) {
       var edit = el("button", "iconbtn", "✎");
       edit.type = "button";
@@ -9576,13 +9585,14 @@ a.btn[hidden] { display: none; }
 
      Answers typed on the laptop were on the laptop. The sheet is the one
      place every device of the reader's already reaches, so they go there — a
-     tab of their own, one row a passage — but only when the reader presses
-     Sync. Nothing is sent while answering: a set half done is the reader's
-     own business until they say it is ready to go.
+     tab of their own, one row a passage — but only when the reader sends
+     them, with the ⇡ over the questions. Nothing goes while answering: a set
+     half done is the reader's own business until they say it is ready.
 
-     The same press brings down what another device sent. Whoever wrote last
-     wins, passage by passage: each set carries the time it was last changed
-     here, and the newer of the two is the one kept. */
+     Down is the Sync button's job, as it always was: it reads the sheet, and
+     the answers are part of what it reads. Whoever wrote last wins, passage
+     by passage: each set carries the time it was last changed, and the newer
+     of the two is the one kept. */
   var ANS_AT_KEY = "engrowdict:ans-at:v1";
   var ansAt = null, ansOld = false;
 
@@ -9615,8 +9625,9 @@ a.btn[hidden] { display: none; }
     return "the answers could not be synced: " + why;
   }
 
-  /* Pressed with Sync: what the sheet holds comes down, what is newer here
-     goes up. Resolves to a line for the toast, or "" when nothing moved. */
+  /* Pressed with Sync: what the sheet holds that is newer than what is here
+     comes down. Nothing goes up. Resolves to a line for the toast, or "" when
+     nothing moved. */
   function syncAnswers() {
     if (!canWriteSheet()) return Promise.resolve("");
     return callSheet({ action: "getanswers" }).then(function (res) {
@@ -9646,22 +9657,22 @@ a.btn[hidden] { display: none; }
       var pane = document.getElementById("quiz-pane");
       if (pane && !pane.contains(document.activeElement)) drawDetail();
     }
-    /* And the other way: a set changed here since the sheet last heard of it. */
-    var titles = {};
-    READINGS.forEach(function (r) { if (r && r.title) titles[quizKey(r)] = r.title; });
-    var up = Object.keys(at).filter(function (key) {
-      return titles[key] && (!theirs[key] || (Number(theirs[key].at) || 0) < at[key]);
-    });
-    var seq = Promise.resolve();
-    up.forEach(function (key) {
-      seq = seq.then(function () { return sendAnswers(titles[key], key); });
-    });
-    return seq.then(function () {
-      var bits = [];
-      if (up.length) bits.push("answers to " + plural(up.length, "passage", "passages") + " sent");
-      if (got) bits.push("answers to " + plural(got, "passage", "passages") + " brought down");
-      return bits.join(", ");
-    });
+    return got ? "answers to " + plural(got, "passage", "passages") + " brought down" : "";
+  }
+
+  /* The ⇡ over the questions: this passage's answers, up to the sheet. */
+  function pushAnswers(r, btn) {
+    var key = quizKey(r);
+    if (!ansStamp()[key]) { toast("No answers here to send yet."); return; }
+    if (btn) btn.disabled = true;
+    sendAnswers(r.title, key).then(function (res) {
+      toast(res && res.stale
+        ? "The sheet has newer answers from another device — press ↻ to bring them down."
+        : "Answers sent to the sheet", !(res && res.stale));
+    }, function (err) {
+      var why = answersRefused(err);
+      toast(why.charAt(0).toUpperCase() + why.slice(1));
+    }).then(function () { if (btn) btn.disabled = false; });
   }
 
   function passageMenu(r) {
