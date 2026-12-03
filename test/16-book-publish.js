@@ -236,8 +236,8 @@ function shelfPage(repo, book, extra) {
   g5.doc.getElementById('book-pub').checked = true;
   pickFile(g5, 'a-test-book.epub');
   await wait(400);
-  ok('a refused token says so, and says what the token needs',
-     /token was refused/.test(msg(g5)) && /Contents: write/.test(msg(g5)), msg(g5));
+  ok('a refused token says so, and what GitHub itself said',
+     /token was not accepted|token cannot write/.test(msg(g5)) && /\(GitHub: 40[13]/.test(msg(g5)), msg(g5));
   ok('  the book is still on the device it was added on',
      g5.doc.querySelector('.hit.passage .hw')?.textContent === 'A Test Book');
   ok('  and nothing was written to the repo', !Object.keys(bad.kept).length,

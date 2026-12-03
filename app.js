@@ -8163,7 +8163,8 @@
   function gh(path, init) {
     init = init || {};
     init.headers = {
-      Authorization: "Bearer " + settings.ghToken,
+      // a token pasted with a space or a line break after it is a wrong token
+      Authorization: "Bearer " + String(settings.ghToken || "").trim(),
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28"
     };
@@ -8190,11 +8191,19 @@
   /* GitHub says why in the body; a bare status code is no help to anyone. */
   function ghBlame(r) {
     return r.json().then(function (e) {
-      var why = e && e.message ? e.message : "GitHub answered " + r.status;
-      if (r.status === 401 || r.status === 403) {
-        why = "the token was refused — it needs Contents: write on " + ghRepo();
+      /* What GitHub said, word for word, beside what it usually means. The
+         line this used to be put every refusal down to Contents: write, and
+         a reader whose token had that already was left with nowhere to look:
+         "Bad credentials" and "not accessible" are different fixes. */
+      var said = e && e.message ? " (GitHub: " + r.status + " " + e.message + ")" : " (GitHub: " + r.status + ")";
+      var why = "GitHub answered " + r.status + said;
+      if (r.status === 401) {
+        why = "the token was not accepted — mistyped, expired or revoked: paste a fresh one" + said;
+      } else if (r.status === 403) {
+        why = "the token cannot write to " + ghRepo() + " — under Repository access it must list "
+          + "this repo, with Contents: Read and write" + said;
       } else if (r.status === 404) {
-        why = ghRepo() + " was not found, or the token cannot see it";
+        why = ghRepo() + " was not found, or the token cannot see it — check Repository access" + said;
       }
       var err = new Error(why);
       err.status = r.status;
