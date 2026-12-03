@@ -47,4 +47,51 @@ const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'cli.js')
 ok('`node cli.js <word>` prints the entry and exits', /aardvark/.test(out) && /lợn đất/.test(out),
    out.split('\n')[0]);
 
-done();
+/* --- the books in the sheet -------------------------------------------------
+   The real Apps Script behind a local server, and cli.js run with a home of
+   its own, the way it is run with a Web App link set. */
+(async () => {
+  const vm = require('vm');
+  const http = require('http');
+  const fs = require('fs');
+  const os = require('os');
+  const { read, appsScriptSandbox } = require('./helpers');
+  const sandbox = appsScriptSandbox(JSON.parse(read('test/grids.json')), { SOTRATU_KEY: 'k' });
+  vm.createContext(sandbox);
+  vm.runInContext(read('sheet-sync.gs') + '\nthis.__doPost = doPost;', sandbox);
+  sandbox.__doPost({ postData: { contents: JSON.stringify({ key: 'k', action: 'putbook', book: {
+    slug: 'kept-private', title: 'Kept Private', author: 'Me',
+    chapters: [{ n: 1, title: 'Only', paras: ['Read in a terminal.'] }] } }) } });
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', d => { body += d; });
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(sandbox.__doPost({ postData: { contents: body } }));
+    });
+  }).listen(0);
+  const port = server.address().port;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'engrowdict-cli-'));
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
+  const run = args => new Promise(yes => {
+    require('child_process').execFile(process.execPath,
+      [path.join(__dirname, '..', 'cli.js')].concat(args), { env, encoding: 'utf8' },
+      (err, out) => yes(out || ''));
+  });
+
+  const said = await run(['--sheet', 'http://127.0.0.1:' + port + '/exec', 'k']);
+  ok('--sheet keeps the link and reads the sheet\'s shelf', /1 book\(s\) in the sheet: Kept Private/.test(said), said.trim());
+
+  const conf = JSON.parse(fs.readFileSync(path.join(home, '.engrowdict-sheet.json'), 'utf8'));
+  ok('  and the shelf is kept for the next run', conf.shelf.length === 1 && conf.shelf[0].slug === 'kept-private');
+
+  const check = await new Promise(yes => require('child_process').execFile(process.execPath, ['-e',
+    "const c=require(process.argv[1]);const b=c.shelf();" +
+    "c.fetchSheetBook('kept-private').then(x=>{console.log(b[0].title+'|'+b[0].fromSheet+'|'+x.chapters[0].paras[0]+'|'+!!c.bookText('kept-private'))})",
+    path.join(__dirname, '..', 'cli.js')], { env, encoding: 'utf8' }, (err, out) => yes((out || '') + (err ? err.message : ''))));
+  ok('the sheet\'s book is on the terminal\'s shelf, opens, and is kept to open again offline',
+     check.trim() === 'Kept Private|true|Read in a terminal.|true', check.trim());
+
+  server.close();
+  done();
+})();

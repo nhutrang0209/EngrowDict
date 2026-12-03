@@ -5,7 +5,7 @@
    The dictionary is 4 MB and the whole point of installing is to be able to
    look a word up on the underground, so index.html and data.json are taken in
    on install rather than waiting to be asked for. */
-var VERSION = 'b9ed7559c892';
+var VERSION = '79831ee6f857';
 var CACHE = 'engrowdict-' + VERSION;
 var SHELL = [
   './',

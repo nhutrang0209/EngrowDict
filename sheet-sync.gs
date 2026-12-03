@@ -304,7 +304,7 @@ function doPost(e) {
 
                       An older copy answers without this field at all, which
                       is the answer: it can do none of them. */
-                   can: ['questions', 'figures', 'answers'],
+                   can: ['questions', 'figures', 'answers', 'books'],
                    ai: pkey ? aiName(pkey) : '',
                    aiModel: pkey ? (pp.getProperty(PROP_AI_MODEL) || aiDefaultModel(pkey)) : '' });
     }
@@ -384,6 +384,17 @@ function doPost(e) {
     }
     if (body.action === 'aitranslate') return out(translatePassage(body.paras));
     if (body.action === 'getanswers') return out(readAnswerSets());
+    if (body.action === 'bookshelf') return out(bookShelf());
+    if (body.action === 'getbook') return out(getBook(body.slug));
+    if (body.action === 'putbook' || body.action === 'delbook') {
+      var block = LockService.getScriptLock();
+      block.waitLock(30000);
+      try {
+        return out(body.action === 'putbook' ? putBook(body.book) : delBook(body.slug));
+      } finally {
+        block.releaseLock();
+      }
+    }
     if (body.action === 'answers') {
       var alock = LockService.getScriptLock();
       alock.waitLock(20000);
@@ -2105,6 +2116,151 @@ function questionSheet(make) {
   sh.setColumnWidth(1, 260);
   sh.setColumnWidth(2, 720);
   return sh;
+}
+
+/* ---- books, kept in the sheet rather than on the public site -------------
+   The site is public; the sheet is the reader's own. A book read for oneself
+   goes here: a tab of its own, a row a chapter, and a chapter longer than a
+   cell holds (fifty thousand characters) on as many rows as it needs, its
+   part number saying which order they go back together in.
+
+   Every text cell is written behind an apostrophe. A paragraph that opens
+   with "=" or "-" would otherwise be taken for a formula, and a chapter title
+   of "1999" for a number. What is shown, and read back, has no apostrophe. */
+var BTAB = 'Books';
+var BOOK_CELL = 45000;
+
+function bookSheet(make) {
+  var sh = book().getSheetByName(BTAB);
+  if (sh || !make) return sh;
+  sh = book().insertSheet(BTAB);
+  sh.getRange(1, 1, 1, 7).setValues([['Slug', 'Title', 'Author', 'Chapter', 'Chapter title', 'Part', 'Text']]);
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(5, 220);
+  sh.setColumnWidth(7, 720);
+  return sh;
+}
+
+function asText(v) { return "'" + String(v === undefined || v === null ? '' : v); }
+function unText(v) { return String(v === undefined || v === null ? '' : v).replace(/^'/, ''); }
+
+function bookRows() {
+  var sh = bookSheet(false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().map(function (r) {
+    return { slug: unText(r[0]).trim(), title: unText(r[1]), author: unText(r[2]),
+             n: Number(unText(r[3])) || 0, chapter: unText(r[4]),
+             part: parseInt(unText(r[5]), 10) || 0,
+             // "2~": this part carries on the paragraph the one before it was cut out of
+             cont: /~\s*$/.test(unText(r[5])), text: unText(r[6]) };
+  }).filter(function (r) { return r.slug; });
+}
+
+/* The books, put back together from their rows. With `slug`, one only. */
+function booksFrom(rows, slug) {
+  var by = {}, order = [];
+  rows.forEach(function (r) {
+    if (slug && r.slug !== slug) return;
+    var b = by[r.slug];
+    if (!b) {
+      b = by[r.slug] = { slug: r.slug, title: r.title, author: r.author, ch: {} };
+      order.push(r.slug);
+    }
+    var c = b.ch[r.n] || (b.ch[r.n] = { n: r.n, title: r.chapter, parts: [] });
+    c.parts.push(r);
+  });
+  return order.map(function (s) {
+    var b = by[s];
+    var chapters = Object.keys(b.ch).map(function (k) { return b.ch[k]; })
+      .sort(function (x, y) { return x.n - y.n; })
+      .map(function (c) {
+        c.parts.sort(function (x, y) { return x.part - y.part; });
+        var text = c.parts.map(function (p, k) {
+          return (k && !p.cont ? '\n' : '') + p.text;
+        }).join('');
+        return { n: c.n, title: c.title,
+                 paras: text.split('\n').filter(function (p) { return p.trim(); }) };
+      });
+    return { slug: b.slug, title: b.title, author: b.author, chapters: chapters };
+  });
+}
+
+/** The shelf: titles and chapter names, never the text. */
+function bookShelf() {
+  return { ok: true, books: booksFrom(bookRows()).map(function (b) {
+    return { slug: b.slug, title: b.title, author: b.author,
+             chapters: b.chapters.map(function (c) {
+               var words = c.paras.join(' ').split(/\s+/).filter(Boolean).length;
+               return { n: c.n, title: c.title, words: words };
+             }) };
+  }) };
+}
+
+function getBook(slug) {
+  var want = String(slug || '').trim();
+  var got = booksFrom(bookRows(), want)[0];
+  if (!got) return { ok: false, error: 'There is no book "' + want + '" in the sheet.' };
+  return { ok: true, book: got };
+}
+
+/* The rows a book stands on, last first, so taking one out does not move the
+   ones still to be taken. Written as one block, they are one block; a row
+   moved by hand in the sheet is still found. */
+function dropBookRows(sh, slug) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+  var gone = 0;
+  for (var i = vals.length - 1; i >= 0; i--) {
+    if (unText(vals[i][0]).trim() !== slug) continue;
+    var end = i;
+    while (i > 0 && unText(vals[i - 1][0]).trim() === slug) i--;
+    sh.deleteRows(i + 2, end - i + 1);
+    gone += end - i + 1;
+  }
+  return gone;
+}
+
+function putBook(b) {
+  if (!b || !b.slug || !b.title || !b.chapters || !b.chapters.length) {
+    return { ok: false, error: 'That is not a book: it needs a title and chapters.' };
+  }
+  var slug = String(b.slug).trim();
+  var sh = bookSheet(true);
+  var replaced = dropBookRows(sh, slug) > 0;
+  var rows = [];
+  b.chapters.forEach(function (c) {
+    /* Cut at paragraph ends where it can be, inside one only when a single
+       paragraph is longer than a cell. */
+    var parts = [], cur = '', curCont = false;
+    function flush() { parts.push({ text: cur, cont: curCont }); cur = ''; curCont = false; }
+    (c.paras || []).forEach(function (p) {
+      p = String(p);
+      var cont = false;
+      while (p.length > BOOK_CELL) {
+        if (cur) flush();
+        parts.push({ text: p.slice(0, BOOK_CELL), cont: cont });
+        p = p.slice(BOOK_CELL);
+        cont = true;
+      }
+      if (cur && cur.length + 1 + p.length > BOOK_CELL) flush();
+      if (cur) cur += '\n' + p;
+      else { cur = p; curCont = cont; }
+    });
+    if (cur || !parts.length) flush();
+    parts.forEach(function (part, k) {
+      rows.push([asText(slug), asText(b.title), asText(b.author || ''), asText(c.n),
+                 asText(c.title || ''), asText((k + 1) + (part.cont ? '~' : '')), asText(part.text)]);
+    });
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows);
+  return { ok: true, slug: slug, rows: rows.length, chapters: b.chapters.length, replaced: replaced };
+}
+
+function delBook(slug) {
+  var sh = bookSheet(false);
+  var gone = sh ? dropBookRows(sh, String(slug || '').trim()) : 0;
+  return { ok: true, removed: gone > 0 };
 }
 
 /* ---- what the reader answered, carried between devices ------------------

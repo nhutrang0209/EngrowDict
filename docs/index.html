@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="4e09e6603baf">
+<meta name="build" content="f6463d4f7848">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2116,6 +2116,7 @@ a.btn[hidden] { display: none; }
   var BOOKS = [];            // the shelf: titles and contents, never the text
   var SHELF_NET = [];        // what the site publishes
   var SHELF_MINE = [];       // what was added on this device
+  var SHELF_SHEET = [];      // what is kept in the reader's own sheet
   var bookText = {};         // slug -> the whole book, once it has been opened
   var entries = [];
   var byId = {};
@@ -9855,6 +9856,7 @@ a.btn[hidden] { display: none; }
     if (bookText[slug]) return Promise.resolve(bookText[slug]);
     var get = book.mine
       ? inStore("readonly", function (st) { return st.get(slug); })
+      : book.fromSheet ? bookFromSheet(slug)
       : fetch("books/" + slug + ".json").then(function (r) {
           if (!r.ok) throw new Error("books/" + slug + ".json " + r.status);
           return r.json();
@@ -9886,13 +9888,35 @@ a.btn[hidden] { display: none; }
       (book.author ? book.author + " · " : "")
       + plural(book.chapters.length, "chapter", "chapters")
       + (words ? " · " + fmt(words) + " words" : "")));
-    if (book.mine) {
+    if (book.mine || book.inSheet) {
       var nav = el("div", "entry-nav");
       nav.appendChild(el("span", "grow"));
+      /* The sheet first: it is the reader's own, so it is where a book read
+         for oneself belongs — every device with the Web App link reaches it,
+         and nobody else does. */
+      if (canWriteSheet()) {
+        if (book.mine) {
+          var toSheet = el("button", "btn",
+            book.inSheet ? "Replace in the sheet" : "Save to the sheet");
+          toSheet.type = "button";
+          toSheet.id = "book-to-sheet";
+          toSheet.addEventListener("click", function () { sendBookToSheet(book, toSheet); });
+          nav.appendChild(toSheet);
+        }
+        if (book.inSheet) {
+          var offSheet = el("button", "btn", "Remove from the sheet");
+          offSheet.type = "button";
+          offSheet.id = "book-off-sheet";
+          offSheet.addEventListener("click", function () { takeBookOffSheet(book, offSheet); });
+          nav.appendChild(offSheet);
+        }
+      } else if (book.inSheet) {
+        nav.appendChild(el("span", "shelf-msg good", "In the sheet"));
+      }
       /* A book added before the token was set, or added with the tick clear,
          is still only on this device: this is the way it gets to the others
          without being picked all over again. */
-      if (canPublishBooks()) {
+      if (canPublishBooks() && book.mine) {
         var up = el("button", "btn",
           onSite(book.slug) ? "Replace on the site" : "Save to the site");
         up.type = "button";
@@ -9901,10 +9925,12 @@ a.btn[hidden] { display: none; }
       } else if (onSite(book.slug)) {
         nav.appendChild(el("span", "shelf-msg good", "On the site"));
       }
-      var rm = el("button", "btn", "Remove from this device");
-      rm.type = "button";
-      rm.addEventListener("click", function () { forgetBook(book); });
-      nav.appendChild(rm);
+      if (book.mine) {
+        var rm = el("button", "btn", "Remove from this device");
+        rm.type = "button";
+        rm.addEventListener("click", function () { forgetBook(book); });
+        nav.appendChild(rm);
+      }
       w.appendChild(nav);
     }
     var list = el("div", "toc");
@@ -11886,7 +11912,9 @@ a.btn[hidden] { display: none; }
     /* The answers ride with the same press, alongside the words. Their line
        is added to whatever the sync says at the end. */
     var ansNote = "", ansSaid = false;
-    var answersDone = syncAnswers().then(function (said) { ansNote = said; });
+    var answersDone = Promise.all([syncAnswers(), syncSheetShelf()]).then(function (said) {
+      ansNote = said.filter(Boolean).join(" · ");
+    });
     function withAnswers(text) {
       ansSaid = true;
       return ansNote ? text + " · " + ansNote : text;
@@ -13462,7 +13490,9 @@ a.btn[hidden] { display: none; }
      the site publishes and what was added on this device are one shelf. */
   function indexShelf() {
     var seen = {};
-    BOOKS = SHELF_MINE.concat(SHELF_NET).filter(function (b) {
+    var sheetHas = {};
+    SHELF_SHEET.forEach(function (b) { if (b && b.slug) sheetHas[b.slug] = true; });
+    BOOKS = SHELF_MINE.concat(SHELF_SHEET, SHELF_NET).filter(function (b) {
       if (!b || !b.title || !b.chapters || !b.chapters.length) return false;
       if (seen[b.slug]) return false;    // a device copy stands in for the site's
       seen[b.slug] = true;
@@ -13470,6 +13500,7 @@ a.btn[hidden] { display: none; }
     }).map(function (b, i) {
       b.id = "b" + i;
       b.index = String(i + 1);
+      b.inSheet = !!sheetHas[b.slug];
       b._w = norm(b.title);
       b._all = norm(b.title + " " + (b.author || "") + " "
         + b.chapters.map(function (c) { return c.title; }).join(" "));
@@ -13496,6 +13527,111 @@ a.btn[hidden] { display: none; }
     };
   }
 
+  /* ---- books in the sheet ----------------------------------------------------
+
+     The shelf the sheet holds is kept in this browser between visits, so the
+     books are there when the page opens without the sheet being asked, and
+     Sync is what asks it again — the same button that brings everything else
+     down. A book's text is fetched when a chapter of it is first opened, and
+     kept on this device from then on: the next time, it opens at once and
+     with no network at all. */
+  var SHEET_SHELF_KEY = "engrowdict:sheetshelf:v1";
+
+  function readSheetShelf() {
+    try {
+      var got = JSON.parse(localStorage.getItem(SHEET_SHELF_KEY) || "[]");
+      return Array.isArray(got) ? got : [];
+    } catch (err) { return []; }
+  }
+
+  function keepSheetShelf(list) {
+    SHELF_SHEET = list.map(function (b) {
+      return { slug: b.slug, title: b.title, author: b.author || "",
+               fromSheet: true, chapters: b.chapters || [] };
+    });
+    try { localStorage.setItem(SHEET_SHELF_KEY, JSON.stringify(SHELF_SHEET)); }
+    catch (err) { /* quota: the shelf is read again on the next Sync */ }
+    indexShelf();
+  }
+
+  /* With Sync. Resolves to a line for the toast, or "". A script older than
+     the page does not know the request, and says nothing about it here: the
+     books are the least of what Sync is for. */
+  function syncSheetShelf() {
+    if (!canWriteSheet()) return Promise.resolve("");
+    var before = SHELF_SHEET.length;
+    return callSheet({ action: "bookshelf" }).then(function (res) {
+      keepSheetShelf(res.books || []);
+      var now = SHELF_SHEET.length;
+      return now !== before ? plural(now, "book", "books") + " in the sheet" : "";
+    }, function () { return ""; });
+  }
+
+  function bookFromSheet(slug) {
+    if (!canWriteSheet()) {
+      return Promise.reject(new Error("this book is in the sheet — set the Web App link in Settings"));
+    }
+    return callSheet({ action: "getbook", slug: slug }).then(function (res) {
+      var b = res.book;
+      if (!b || !b.chapters) throw new Error("the sheet sent no book");
+      /* Kept here from now on, as a book of this device's, so it is read
+         without the network next time. Removing it from this device drops
+         the copy and leaves the sheet's alone. */
+      var keep = { slug: b.slug, title: b.title, author: b.author || "",
+                   chapters: b.chapters, fromSheet: true };
+      keepBook(keep).then(refreshShelf, function () { /* no room: read it from the sheet again */ });
+      return keep;
+    });
+  }
+
+  function bookForSheet(full) {
+    return {
+      slug: full.slug, title: full.title, author: full.author || "",
+      chapters: full.chapters.map(function (c) {
+        return { n: c.n, title: c.title, paras: c.paras };
+      })
+    };
+  }
+
+  function sendBookToSheet(book, btn) {
+    var was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Saving to the sheet…";
+    loadBook(book).then(function (full) {
+      return callSheet({ action: "putbook", book: bookForSheet(full) }).then(function (res) {
+        var list = SHELF_SHEET.filter(function (b) { return b.slug !== full.slug; });
+        var entry = onShelf(full);
+        delete entry.mine;
+        list.push(entry);
+        keepSheetShelf(list);
+        toast(full.title + (res.replaced ? " replaced in the sheet" : " is in the sheet")
+          + " — press ↻ on another device to see it there", true);
+        drawDetail();
+      });
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = was;
+      var why = err && err.message ? err.message : "unknown";
+      if (/unknown request/i.test(why)) why = "the sheet's Apps Script is older than the page — update it and deploy a new version";
+      toast("Not saved — " + why);
+    });
+  }
+
+  function takeBookOffSheet(book, btn) {
+    if (!window.confirm("Take “" + book.title + "” out of the sheet? "
+      + (book.mine ? "The copy on this device stays." : "Other devices lose it at their next Sync."))) return;
+    btn.disabled = true;
+    callSheet({ action: "delbook", slug: book.slug }).then(function () {
+      keepSheetShelf(SHELF_SHEET.filter(function (b) { return b.slug !== book.slug; }));
+      if (!book.mine) { selectedBook = null; openChapter = 0; }
+      toast(book.title + " taken out of the sheet");
+      drawDetail();
+    }, function (err) {
+      btn.disabled = false;
+      toast("Not removed — " + (err && err.message ? err.message : "unknown"));
+    });
+  }
+
   function refreshShelf() {
     return myBooks().then(function (list) {
       SHELF_MINE = list.map(onShelf);
@@ -13504,6 +13640,7 @@ a.btn[hidden] { display: none; }
   }
 
   function shelf() {
+    SHELF_SHEET = readSheetShelf();
     refreshShelf();
     if (typeof fetch !== "function") return;   // the artifact, opened from a file
     fetch("books/index.json").then(function (r) {

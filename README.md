@@ -550,6 +550,22 @@ Back is no longer something to remember before looking the next thing up.
 Emptying the box is not a search for anything and leaves the screen alone. On a
 window wide enough to hold both, nothing moves: the list is already there.
 
+## Books in the sheet
+
+The site is public, so a book read for oneself is kept in the sheet instead: a
+**Books** tab, one row a chapter, and a chapter longer than a cell holds on as
+many rows as it needs (`2~` in the Part column means the row carries on the
+paragraph the one before it was cut out of). Every text cell is written behind
+an apostrophe, so a paragraph that opens with `=` is words, not a formula.
+
+On the device a book was added on, its contents offer **Save to the sheet**
+(and then **Replace in the sheet** and **Remove from the sheet**). On another
+device, **↻** brings the sheet's shelf down; the shelf is kept between visits,
+and a book is fetched from the sheet when a chapter of it is first opened and
+kept on that device from then on. Nothing about it needs a GitHub token. It
+needs the Apps Script redeployed once (Deploy → Manage deployments → New
+version) — the ping lists `books` among what it can do.
+
 ## In a terminal
 
 ```
@@ -573,9 +589,19 @@ it reads in paragraphs.
 | `/` | look a word up; the card opens under the page, `Esc` closes it |
 | `q` `Esc` | back |
 
-Where you stopped in each chapter is kept in `~/.engrowdict-cli.json`. Books
-added in a browser live in that browser's storage and are not here: only the
-ones saved to the site are.
+Where you stopped in each chapter is kept in `~/.engrowdict-cli.json`.
+
+The books kept in the sheet are on the terminal's shelf too, once it has the
+Web App link and key from the page's Settings:
+
+```
+node cli.js --sheet <Web App link> <key>
+```
+
+They are kept in `~/.engrowdict-sheet.json`, the shelf is read again each time
+the program starts, and a book is fetched the first time it is opened and kept
+in `~/.engrowdict-books/` after that. Books added in a browser and saved
+nowhere else live in that browser's storage and are not here.
 
 Windows Terminal, the VS Code terminal and PowerShell all work. Git Bash's own
 window (mintty) does not hand keys over one at a time; run it as

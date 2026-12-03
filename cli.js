@@ -3,6 +3,8 @@
 
      node cli.js                 the shelf, the passages and the dictionary
      node cli.js <word>          look one word up and exit
+     node cli.js --sheet <Web App link> <key>
+                                 reach the books kept in the sheet too
 
    Reads what this repo already holds: docs/books/ for the books and
    docs/data.json for the passages and the 12k-entry notebook. A `git pull`
@@ -20,6 +22,10 @@ const os = require('os');
 const ROOT = __dirname;
 const DOCS = path.join(ROOT, 'docs');
 const PLACE_FILE = path.join(os.homedir(), '.engrowdict-cli.json');
+/* The sheet's Web App link and key, and the books read out of it, so a book
+   opened once opens again with no network. */
+const CONF_FILE = path.join(os.homedir(), '.engrowdict-sheet.json');
+const BOOK_CACHE = path.join(os.homedir(), '.engrowdict-books');
 
 /* ---- the data ------------------------------------------------------------ */
 
@@ -33,12 +39,59 @@ function data() {
   return DATA;
 }
 
+/* The site's shelf and the sheet's, one shelf. A book in both is the
+   sheet's: that is the copy the reader put there last. */
 function shelf() {
-  return readJson(path.join(DOCS, 'books', 'index.json'), []);
+  const site = readJson(path.join(DOCS, 'books', 'index.json'), []);
+  const sheet = (readJson(CONF_FILE, {}).shelf || []).map(b => Object.assign({ fromSheet: true }, b));
+  const seen = {};
+  return sheet.concat(site).filter(b => !seen[b.slug] && (seen[b.slug] = true));
 }
 
 function bookText(slug) {
-  return readJson(path.join(DOCS, 'books', slug + '.json'), null);
+  return readJson(path.join(BOOK_CACHE, slug + '.json'), null)
+    || readJson(path.join(DOCS, 'books', slug + '.json'), null);
+}
+
+/* ---- the sheet ------------------------------------------------------------ */
+
+function sheetConf() { return readJson(CONF_FILE, {}); }
+
+function callSheet(payload) {
+  const c = sheetConf();
+  if (!c.webApp || !c.key) return Promise.reject(new Error('no Web App link — run: node cli.js --sheet <link> <key>'));
+  return fetch(c.webApp, {
+    method: 'POST', redirect: 'follow',
+    body: JSON.stringify(Object.assign({ key: c.key, sheet: c.sheetUrl || '' }, payload)),
+  }).then(r => r.json()).then(res => {
+    if (!res || !res.ok) throw new Error((res && res.error) || 'the sheet said no');
+    return res;
+  });
+}
+
+function saveConf(c) {
+  try { fs.writeFileSync(CONF_FILE, JSON.stringify(c)); } catch (err) { /* read-only home */ }
+}
+
+/* Asked when the program starts, in the background: the shelf on screen is
+   the one kept from last time until the answer comes. */
+function refreshSheetShelf() {
+  return callSheet({ action: 'bookshelf' }).then(res => {
+    const c = sheetConf();
+    c.shelf = res.books || [];
+    saveConf(c);
+    return c.shelf;
+  });
+}
+
+function fetchSheetBook(slug) {
+  return callSheet({ action: 'getbook', slug }).then(res => {
+    try {
+      fs.mkdirSync(BOOK_CACHE, { recursive: true });
+      fs.writeFileSync(path.join(BOOK_CACHE, slug + '.json'), JSON.stringify(res.book));
+    } catch (err) { /* it is read from the sheet again next time */ }
+    return res.book;
+  });
 }
 
 /* Vietnamese without its marks, so `mui dat` finds what `mùi đất` does. */
@@ -345,13 +398,19 @@ function home() {
   const readings = data().readings || [];
   const items = [
     { label: 'Books', note: books.length + ' on the shelf', open: () => go(listScreen('Books',
-      books.map(b => ({ label: b.title, note: (b.author || '') + ' · ' + b.chapters.length + ' chapters', b })),
+      shelf().map(b => ({ label: b.title,
+        note: (b.author || '') + ' · ' + b.chapters.length + ' chapters' + (b.fromSheet ? ' · sheet' : ''), b })),
       it => {
-        const full = bookText(it.b.slug);
-        if (!full) return;
-        go(listScreen(it.b.title, full.chapters.map(c => ({
+        const show = full => go(listScreen(it.b.title, full.chapters.map(c => ({
           label: c.title, note: c.paras ? c.paras.join(' ').split(/\s+/).length + ' words' : '' })),
           (_, i) => go(readerScreen(chapterDoc(it.b, full, i)))));
+        const have = bookText(it.b.slug);
+        if (have) return show(have);
+        if (!it.b.fromSheet) return;
+        paint(['', '  Opening ' + it.b.title + ' from the sheet…'], 'a few seconds');
+        fetchSheetBook(it.b.slug).then(show, err => {
+          paint(['', '  Could not open it: ' + err.message], 'q back');
+        });
       })) },
     { label: 'Passages', note: readings.length + ' to read', open: () => go(listScreen('Passages',
       readings.map(r => ({ label: r.title })), (_, i) => go(readerScreen(passageDoc(readings, i))))) },
@@ -370,7 +429,21 @@ function quit() {
 }
 
 function main() {
-  const word = process.argv.slice(2).join(' ');
+  const args = process.argv.slice(2);
+  if (args[0] === '--sheet') {
+    if (!args[1] || !args[2]) {
+      console.log('node cli.js --sheet <Web App link> <key> [<Google Sheet link>]\n'
+        + 'The three are in the page\'s Settings ⚙. They are kept in ' + CONF_FILE + '.');
+      return;
+    }
+    saveConf(Object.assign(sheetConf(), { webApp: args[1], key: args[2], sheetUrl: args[3] || '' }));
+    refreshSheetShelf().then(list => {
+      console.log('Connected. ' + list.length + ' book(s) in the sheet: '
+        + list.map(b => b.title).join(', '));
+    }, err => console.log('Saved, but the sheet did not answer: ' + err.message));
+    return;
+  }
+  const word = args.join(' ');
   if (word) {
     const hits = lookup(word, 5);
     const w = Math.min(size().cols - 2, 88);
@@ -399,7 +472,9 @@ function main() {
   });
   process.stdout.on('resize', () => top() && top().draw());
   go(home());
+  // the sheet's shelf, brought up to date while the reader picks
+  if (sheetConf().webApp) refreshSheetShelf().catch(() => { /* the kept one stands */ });
 }
 
 if (require.main === module) main();
-module.exports = { norm, wrap, joinLines, lookup, shelf, bookText, chapterDoc };
+module.exports = { norm, wrap, joinLines, lookup, shelf, bookText, chapterDoc, fetchSheetBook };
