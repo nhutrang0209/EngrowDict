@@ -52,6 +52,8 @@ const QUIZ = [
    half of what the Questions tab is for saying. */
 function dataWith(quiz) {
   const d = JSON.parse(JSON.stringify(base));
+  // the sheet's own sets, now that it has some, are not the ones under test
+  d.readings.forEach(r => { delete r.quiz; });
   if (quiz) d.readings[0].quiz = quiz;
   return d;
 }
@@ -171,8 +173,8 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
   ok('an answer is marked where it was pressed',
      opt.getAttribute('aria-pressed') === 'true', opt.getAttribute('aria-pressed'));
   ok('  and kept under the passage it answers',
-     JSON.parse(store['engrowdict:ans:v1'] || '{}')['q:r0']
-     && JSON.parse(store['engrowdict:ans:v1'])['q:r0']['1'] === 'FALSE',
+     Object.values(JSON.parse(store['engrowdict:ans:v1'] || '{}'))[0]
+     && Object.values(JSON.parse(store['engrowdict:ans:v1']))[0]['1'] === 'FALSE',
      store['engrowdict:ans:v1']);
 
   const c = mk(QUIZ, store);
@@ -188,7 +190,7 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
   click(c.window, c.doc.querySelector('#quiz-pane .opt[aria-pressed="true"]'));
   await wait(30);
   ok('  and pressing the one already chosen takes it back off',
-     !JSON.parse(c.store['engrowdict:ans:v1'] || '{}')['q:r0'],
+     !Object.values(JSON.parse(c.store['engrowdict:ans:v1'] || '{}'))[0],
      c.store['engrowdict:ans:v1']);
 
   /* --- three columns, and what happens when there is no room for them ------ */
@@ -1532,7 +1534,7 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
      count() === '2 of 3 chosen' && downs() === 'B,F', count() + ' · ' + downs());
 
   ok('what was chosen is kept a box at a time, the way every other answer is',
-     Object.keys(JSON.parse(trio.store['engrowdict:ans:v1'])['q:r0']).sort().join(',')
+     Object.keys(Object.values(JSON.parse(trio.store['engrowdict:ans:v1']))[0]).sort().join(',')
        === '10,8',
      trio.store['engrowdict:ans:v1']);
 
@@ -2502,7 +2504,7 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
      fresh.doc.getElementById('quiz-msg').textContent || 'silent');
 
   ok('and the script answers the ping with what it knows how to be asked',
-     /can: \['questions', 'figures'\]/.test(read('sheet-sync.gs')),
+     /can: \['questions', 'figures'(, '\w+')*\]/.test(read('sheet-sync.gs')),
      'the ping carries it');
 
   /* --- the band between a phone and a laptop ------------------------------

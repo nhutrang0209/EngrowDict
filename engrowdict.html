@@ -9073,6 +9073,7 @@ a.btn[hidden] { display: none; }
     head.appendChild(x);
     w.appendChild(head);
     w.appendChild(quizBody(r));
+    pullAnswers();
     /* The questions carry as much unfamiliar English as the passage does,
        and more of it per line. Pressing a button or typing in a box leaves
        no selection, so the card stays out of the way of answering. */
@@ -9517,8 +9518,23 @@ a.btn[hidden] { display: none; }
   }
 
   function answerOf(r, n) {
-    var all = readAnswers()[quizKey(r)];
-    return (all && all[n]) || "";
+    var all = readAnswers();
+    var mine = all[quizKey(r)];
+    /* Kept under the passage's place in the list until now, which is not the
+       same place on another device, nor on this one once a passage added here
+       is published. Read from there once and moved to the title. */
+    var old = r && r.id ? "q:" + r.id : "";
+    if (!mine && old && all[old]) {
+      mine = all[quizKey(r)] = all[old];
+      delete all[old];
+      writeAnswers();
+    }
+    return (mine && mine[n]) || "";
+  }
+
+  function writeAnswers() {
+    try { localStorage.setItem(ANS_KEY, JSON.stringify(readAnswers())); }
+    catch (err) { /* private mode: it lasts as long as the page does */ }
   }
 
   function keepAnswer(r, n, v) {
@@ -9528,14 +9544,116 @@ a.btn[hidden] { display: none; }
     var mine = all[key] || (all[key] = {});
     if (v) mine[n] = v; else delete mine[n];
     if (!Object.keys(mine).length) delete all[key];
-    try { localStorage.setItem(ANS_KEY, JSON.stringify(all)); }
-    catch (err) { /* private mode: it lasts as long as the page does */ }
+    writeAnswers();
+    ansStamp()[key] = Date.now();
+    writeAnsStamps();
+    sendAnswersSoon(r);
   }
 
   /* The passage, not the pane: the answers belong to the questions, and the
-     questions belong to one passage. */
+     questions belong to one passage. By its title, because that is the one
+     thing about a passage every device agrees on. */
   function quizKey(r) {
-    return r && r.id ? "q:" + r.id : "";
+    return r && r.title ? "t:" + norm(r.title) : "";
+  }
+
+  /* ---- the answers, on every device ---------------------------------------
+
+     Answers typed on the laptop were on the laptop. The sheet is the one
+     place every device of the reader's already reaches, so they go there —
+     a tab of their own, one row a passage — and come back down when the
+     questions are opened somewhere else.
+
+     Whoever wrote last wins, passage by passage: each set carries the time it
+     was last changed here, and the newer of the two is the one kept. */
+  var ANS_AT_KEY = "engrowdict:ans-at:v1";
+  var ansAt = null, ansTimers = {}, ansPulled = 0, ansPulling = false, ansOld = false;
+  var ANS_SEND_WAIT = 1200;              // after the typing stops
+  var ANS_PULL_EVERY = 60000;            // a minute between looks at the sheet
+
+  function ansStamp() {
+    if (ansAt) return ansAt;
+    try { ansAt = JSON.parse(localStorage.getItem(ANS_AT_KEY) || "{}"); }
+    catch (err) { ansAt = {}; }
+    if (!ansAt || typeof ansAt !== "object") ansAt = {};
+    return ansAt;
+  }
+
+  function writeAnsStamps() {
+    try { localStorage.setItem(ANS_AT_KEY, JSON.stringify(ansStamp())); }
+    catch (err) { /* private mode */ }
+  }
+
+  function sendAnswersSoon(r) {
+    if (!canWriteSheet() || ansOld || !r || !r.title) return;
+    var key = quizKey(r);
+    clearTimeout(ansTimers[key]);
+    ansTimers[key] = setTimeout(function () {
+      delete ansTimers[key];
+      sendAnswers(r.title, key);
+    }, ANS_SEND_WAIT);
+  }
+
+  function sendAnswers(title, key) {
+    callSheet({ action: "answers", passage: title,
+                answers: readAnswers()[key] || {}, at: ansStamp()[key] || Date.now() })
+      .catch(answersRefused);
+  }
+
+  /* A copy of the script older than this page does not know the request. It
+     is said once, and the answers go on being kept here as they always were. */
+  function answersRefused(err) {
+    var why = err && err.message ? err.message : String(err);
+    if (/unknown request/i.test(why) && !ansOld) {
+      ansOld = true;
+      toast("Answers stay on this device until the sheet's Apps Script is updated.");
+    }
+  }
+
+  function pullAnswers(force) {
+    if (!canWriteSheet() || ansOld || ansPulling) return;
+    if (!force && Date.now() - ansPulled < ANS_PULL_EVERY) return;
+    ansPulling = true;
+    callSheet({ action: "getanswers" }).then(function (res) {
+      ansPulling = false;
+      ansPulled = Date.now();
+      takeAnswers(res.answers || {});
+    }, function (err) {
+      ansPulling = false;
+      ansPulled = Date.now();
+      answersRefused(err);
+    });
+  }
+
+  function takeAnswers(there) {
+    var all = readAnswers(), at = ansStamp(), changed = false;
+    var byTitle = {};
+    READINGS.forEach(function (r) { if (r && r.title) byTitle[quizKey(r)] = r; });
+    Object.keys(there).forEach(function (title) {
+      var key = "t:" + norm(title), one = there[title] || {};
+      var when = Number(one.at) || 0;
+      if (when <= (at[key] || 0)) return;
+      var a = one.a && typeof one.a === "object" ? one.a : {};
+      if (Object.keys(a).length) all[key] = a; else delete all[key];
+      at[key] = when;
+      changed = true;
+    });
+    /* And the other way: a set changed here while the sheet could not be
+       reached is newer than what the sheet holds, so it is sent now. */
+    Object.keys(at).forEach(function (key) {
+      var r = byTitle[key];
+      if (!r) return;
+      var theirs = null;
+      Object.keys(there).forEach(function (t) { if ("t:" + norm(t) === key) theirs = there[t]; });
+      if (!theirs || (Number(theirs.at) || 0) < at[key]) sendAnswers(r.title, key);
+    });
+    if (!changed) return;
+    writeAnswers();
+    writeAnsStamps();
+    /* Put up on the questions that are showing, unless the reader is typing
+       into them: the box under the caret is not redrawn out from under it. */
+    var pane = document.getElementById("quiz-pane");
+    if (pane && !pane.contains(document.activeElement)) drawDetail();
   }
 
   function passageMenu(r) {

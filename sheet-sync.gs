@@ -304,7 +304,7 @@ function doPost(e) {
 
                       An older copy answers without this field at all, which
                       is the answer: it can do none of them. */
-                   can: ['questions', 'figures'],
+                   can: ['questions', 'figures', 'answers'],
                    ai: pkey ? aiName(pkey) : '',
                    aiModel: pkey ? (pp.getProperty(PROP_AI_MODEL) || aiDefaultModel(pkey)) : '' });
     }
@@ -383,6 +383,16 @@ function doPost(e) {
       }
     }
     if (body.action === 'aitranslate') return out(translatePassage(body.paras));
+    if (body.action === 'getanswers') return out(readAnswerSets());
+    if (body.action === 'answers') {
+      var alock = LockService.getScriptLock();
+      alock.waitLock(20000);
+      try {
+        return out(writeAnswerSet(body.passage, body.answers, body.at));
+      } finally {
+        alock.releaseLock();
+      }
+    }
     if (body.action === 'passage') {
       var plock = LockService.getScriptLock();
       plock.waitLock(20000);
@@ -2095,6 +2105,65 @@ function questionSheet(make) {
   sh.setColumnWidth(1, 260);
   sh.setColumnWidth(2, 720);
   return sh;
+}
+
+/* ---- what the reader answered, carried between devices ------------------
+   One row a passage: its title, the answers as JSON, and when they were last
+   changed on the device that wrote them. The page keeps whichever is newer. */
+var ATAB = 'Reading Answers';
+
+function answerSheet(make) {
+  var sh = book().getSheetByName(ATAB);
+  if (sh || !make) return sh;
+  sh = book().insertSheet(ATAB);
+  sh.getRange(1, 1, 1, 3).setValues([['Passage', 'Answers', 'Changed']]);
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1, 260);
+  sh.setColumnWidth(2, 520);
+  return sh;
+}
+
+function readAnswerSets() {
+  var sh = answerSheet(false), out = {};
+  if (!sh || sh.getLastRow() < 2) return { ok: true, answers: out };
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues();
+  for (var i = 0; i < vals.length; i++) {
+    var title = flat(vals[i][0]);
+    if (!title) continue;
+    var a = {};
+    try { a = JSON.parse(String(vals[i][1] || '{}')) || {}; } catch (err) { a = {}; }
+    out[title] = { a: a, at: answerTime(vals[i][2]) };
+  }
+  return { ok: true, answers: out };
+}
+
+function writeAnswerSet(passage, answers, at) {
+  var title = flat(passage);
+  if (!title) return { ok: false, error: 'Which passage are they on?' };
+  var when = Number(at) || Date.now();
+  var sh = answerSheet(true);
+  var last = sh.getLastRow(), row = 0;
+  if (last > 1) {
+    var vals = sh.getRange(2, 1, last - 1, 3).getDisplayValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (flat(vals[i][0]).toLowerCase() === title.toLowerCase()) {
+        // another device wrote these later: theirs stands
+        if (answerTime(vals[i][2]) > when) return { ok: true, stale: true };
+        row = i + 2;
+        break;
+      }
+    }
+  }
+  if (!row) row = sh.getLastRow() + 1;
+  /* The time as text, behind an apostrophe: a thirteen-digit number in a
+     cell is shown as 1.73E+12, and read back from what is shown it has lost
+     the very digits that say which write came last. */
+  sh.getRange(row, 1, 1, 3).setValues([[title, JSON.stringify(answers || {}), "'" + when]]);
+  return { ok: true, row: row };
+}
+
+function answerTime(v) {
+  return Number(String(v || '').replace(/^'/, '')) || 0;
 }
 
 /** Put a set in, change one, or — with an empty body — take one out. */
