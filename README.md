@@ -607,7 +607,7 @@ copy is Shift + drag.
 | wheel | scroll |
 | `a` on a passage | its questions, beside the passage in a wide window (`Tab` between the two, `Esc` puts them away) |
 | in the questions | `↑` `↓` move; a letter answers (`t` `f` `n` for TRUE / FALSE / NOT GIVEN, `y` `n` `g` for YES / NO / NOT GIVEN); `Enter` types an answer; `Backspace` clears; `>` sends the answers to the sheet |
-| `/` | look a word up; the card opens under the page, `Esc` closes it |
+| `/` | the search box under the page, as on the site: what the letters so far find shows while you type, English or Vietnamese; `Enter` opens the whole entry (and Google's Vietnamese), `Esc` closes it |
 | `q` `Esc` | back |
 
 Where you stopped in each chapter is kept in `~/.engrowdict-cli.json`.

@@ -506,7 +506,7 @@ function wordCard(word, width, typed, redraw) {
       wrap(g.vi, width - 10).forEach((l, i) => out.push((i ? '          ' : C.dim('  Google: ')) + C.yellow(l)));
       g.more.forEach(m => wrap(m, width - 4).forEach(l => out.push('    ' + C.dim(l))));
     }
-    out.push(C.dim(long ? 'Esc, Enter or a click elsewhere closes this'
+    out.push(C.dim(long || typed ? 'Esc, Enter or a click elsewhere closes this'
       : 't: the whole sentence · Esc, Enter or a click elsewhere closes this'));
     card.lines = out.slice(0, Math.max(4, Math.floor(size().rows / 2)));
   };
@@ -537,18 +537,38 @@ function keyName(buf) {
 }
 
 /* A line typed at the foot of the screen: the word to look up. */
-function ask(prompt, done, start) {
+function ask(prompt, done, start, opts) {
+  opts = opts || {};
   let typed = start || '';
-  const { rows } = size();
-  const draw = () => process.stdout.write('\x1b[' + rows + ';1H\x1b[2K' + C.yellow(prompt) + typed);
-  draw();
+  const draw = () => {
+    const row = opts.row ? opts.row() : size().rows;
+    process.stdout.write('\x1b[' + row + ';1H\x1b[2K' + C.yellow(prompt) + typed
+      + (opts.hint && !typed ? C.dim(opts.hint) : '') + '\x1b[?25h'
+      + '\x1b[' + row + ';' + (plain(prompt).length + typed.length + 1) + 'H');
+  };
+  /* Each letter typed, the screen is told, so it can show what the letters
+     so far would find, the way the page's search box does. */
+  const changed = () => { if (opts.live) opts.live(typed); draw(); };
+  changed();
+  const end = v => { onKey = null; process.stdout.write('\x1b[?25l'); done(v); };
   onKey = k => {
-    if (k === 'enter') { onKey = null; done(typed.trim()); return; }
-    if (k === 'esc') { onKey = null; done(''); return; }
+    if (k === 'enter') return end(typed.trim());
+    if (k === 'esc') return end('');
     if (k === 'backspace') typed = typed.slice(0, -1);
     else if (k.length >= 1 && !k.startsWith('\x1b') && k >= ' ') typed += k;
-    draw();
+    changed();
   };
+}
+
+/* What the search box shows under it while a word is being typed: one line
+   an entry, the word and its first Vietnamese. */
+function suggestions(q, width, n) {
+  return lookup(q, n || 6).map(e => {
+    const vi = (e.senses || []).map(x => x.vi).filter(Boolean).slice(0, 2).join('; ');
+    const head = C.bold(e.word) + (e.pos ? ' ' + C.dim(e.pos + '.') : '');
+    const room = Math.max(0, width - plain(head).length - 4);
+    return '  ' + head + '  ' + C.green(vi.length > room ? vi.slice(0, Math.max(0, room - 1)) + '…' : vi);
+  });
 }
 
 /* ---- the places the reader goes ------------------------------------------- */
@@ -712,6 +732,26 @@ function readerScreen(doc) {
     open(word, false);
   };
   const r0 = doc.reading;
+  let searching = false;
+  const search = () => {
+    searching = true;
+    card = null;
+    ask(' / ', q => {
+      searching = false;
+      popup = null;
+      if (q) open(q, true);
+      else s.draw();
+    }, '', {
+      row: () => size().rows - 1,
+      hint: 'type a word, English or Vietnamese · Enter shows it · Esc goes back to reading',
+      live: q => {
+        const w = Math.min(size().cols - 4, 100);
+        popup = q ? suggestions(q, w, 6) : null;
+        if (q && !popup.length) popup = [C.dim('  nothing in the notebook starts with “' + q + '” — Enter asks Google')];
+        s.draw();
+      },
+    });
+  };
   const openQuiz = () => {
     if (!r0 || !r0.quiz) return false;
     let set;
@@ -755,6 +795,7 @@ function readerScreen(doc) {
     else if (k === 'pgdn' || k === 'space') nextQ(5);
     else if (k === 'pgup') nextQ(-5);
     else if (k === 'enter') { typeQ(); return; }
+    else if (k === '/') { search(); return; }
     else if (k === 'backspace' || k === '\x1b[3~') keepAnswer(r0, sl.n, '');
     else if (k === '>') {
       quiz.msg = C.dim('  sending the answers to the sheet…');
@@ -798,6 +839,7 @@ function readerScreen(doc) {
   };
   const s = {
     ownsSlash: true,
+    search: () => search(),
     closeCard() {
       if (popup) { popup = null; card = null; s.draw(); return true; }
       if (cur) { cur = null; anchor = null; s.draw(); return true; }
@@ -856,7 +898,8 @@ function readerScreen(doc) {
       layout();
       if (card) popup = card.lines;
       const { rows, cols } = size();
-      const room = rows - 1 - (popup ? popup.length + 1 : 0) - (quiz && quiz.msg ? 1 : 0);
+      // the last row but one is the search box, the way the page has one over everything
+      const room = rows - 2 - (popup ? popup.length + 1 : 0) - (quiz && quiz.msg ? 1 : 0);
       at = Math.max(0, Math.min(at, Math.max(0, lines.length - room)));
       const pad = ' '.repeat(split() ? 1 : Math.max(0, Math.floor((cols - width) / 2)));
       shownPad = pad.length;
@@ -896,13 +939,15 @@ function readerScreen(doc) {
         view.push(C.dim('─'.repeat(Math.min(cols, width + pad.length * 2))));
         popup.forEach(l => view.push(pad + l));
       }
+      while (view.length < rows - 2) view.push('');
+      view.push(C.inverse(C.dim(' / ')) + C.dim('  Look up a word, English or Vietnamese — press /'));
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
       paint(view, quiz && quiz.focus === 'quiz'
         ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
         : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · v lets go · Esc stops'
           : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · v choose a stretch · Esc stops')
-        : pct + '% · Enter pick a word · click a word, drag over a sentence · Space/b page · n/p chapter · w width · '
-          + (quiz ? 'Tab questions · a or Esc closes them · ' : r0 && r0.quiz ? 'a questions · ' : '') + '/ look up · q back');
+        : pct + '% · / look up · Enter pick a word on the page · Space/b page · n/p chapter · '
+          + (quiz ? 'Tab questions · a or Esc closes them · ' : r0 && r0.quiz ? 'a questions · ' : '') + 'w width · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
@@ -948,13 +993,7 @@ function readerScreen(doc) {
       else if (k === 'G' || k === 'end') at = lines.length;
       else if (k === 'n' && doc.next) { const d = doc.next(); if (d) { stack.pop(); go(readerScreen(d)); return; } }
       else if (k === 'p' && doc.prev) { const d = doc.prev(); if (d) { stack.pop(); go(readerScreen(d)); return; } }
-      else if (k === '/') {
-        ask('look up: ', q => {
-          if (q) open(q, true);
-          else s.draw();
-        });
-        return;
-      }
+      else if (k === '/') { s.search(); return; }
       s.draw();
     },
   };
@@ -1152,6 +1191,6 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { readerScreen, passageDoc, webQuiz, quizLines, pickValue, takeAnswers, answerOf, sendAnswers,
+module.exports = { typeKey: k => onKey && onKey(k), readerScreen, passageDoc, webQuiz, quizLines, pickValue, takeAnswers, answerOf, sendAnswers,
   keepAnswer, norm, wrap, justify, wordAt, baseForms, notebookFor, sentenceAround, joinLines, lookup, shelf,
   bookText, chapterDoc, fetchSheetBook };

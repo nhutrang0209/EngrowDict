@@ -50,8 +50,8 @@ ok('the sentence a word stands in, for t',
 {
   const write = process.stdout.write, cols = process.stdout.columns, rows = process.stdout.rows;
   const realFetch = global.fetch;
-  let out = '';
-  process.stdout.write = t => { out = t; return true; };
+  let out = '', seen = '';
+  process.stdout.write = t => { out = t; seen += t; return true; };
   process.stdout.columns = 80; process.stdout.rows = 30;
   global.fetch = () => new Promise(() => {});
   const page = cli.readerScreen({ id: 'test:drag', title: 'T', meta: 'm', prev: () => null, next: () => null,
@@ -64,6 +64,22 @@ ok('the sentence a word stands in, for t',
   const dragged = out;
   page.press(x + 1, y); page.release(x + 1, y); page.key('t');
   const sentence = out;
+  /* The search box under the page, as the page has one: suggestions while
+     typing, English or Vietnamese, and the whole entry on Enter. */
+  page.closeCard(); page.closeCard();
+  page.draw();
+  const bar = out;
+  page.key('/');
+  seen = '';
+  for (const ch of 'seren') cli.typeKey(ch);
+  const typing = seen;
+  cli.typeKey('enter');
+  const looked = out;
+  page.key('/');
+  seen = '';
+  for (const ch of 'binh yen') cli.typeKey(ch);
+  const viTyping = seen;
+  cli.typeKey('esc');
   page.closeCard(); page.closeCard();
   const kb = cli.readerScreen({ id: 'test:keys', title: 'T', meta: 'm', prev: () => null, next: () => null,
     paras: ['In a hole in the ground there lived a hobbit. Not a nasty, dirty, wet hole, filled with the '
@@ -79,6 +95,10 @@ ok('the sentence a word stands in, for t',
      /\n  hole  — not in the notebook/.test(picked), picked.split('\n').slice(-4).join(' / '));
   ok('  v holds one end, and Enter translates the stretch chosen',
      /\n\s+with the ends\n/.test(stretch), stretch.split('\n').slice(-4).join(' / '));
+  ok('a search box sits under the page while reading', /Look up a word, English or Vietnamese — press \//.test(bar));
+  ok('  / and a few letters show what they would find', /serendipity n\.\s+sự tình cờ may mắn/.test(typing));
+  ok('  Enter shows the whole entry', /the fact of finding interesting or valuable things by chance/.test(looked));
+  ok('  and Vietnamese finds the English', /serene adj\./.test(viTyping));
   ok('dragging over a stretch of the page puts that stretch on the card',
      /hole in the ground there lived a hobbit\. Not a nasty, dirty, wet hole,\s+filled with the/.test(dragged));
   ok('  and t on a clicked word puts its whole sentence there',
@@ -89,9 +109,9 @@ ok('the sentence a word stands in, for t',
    numbered as the page numbers them, and answered from the keyboard. */
 {
   const write = process.stdout.write, cols = process.stdout.columns, rows = process.stdout.rows;
-  let out = '';
+  let out = '', seen = '';
   const later = [], ok2 = (...a) => later.push(a);
-  process.stdout.write = t => { out = t; return true; };
+  process.stdout.write = t => { out = t; seen += t; return true; };
   process.stdout.columns = 150; process.stdout.rows = 34;
   const reading = { title: 'A Test Passage', index: '1',
     paras: [{ text: 'Some words to read.' }],
@@ -120,7 +140,7 @@ ok('the sentence a word stands in, for t',
   ok2('  and so does Esc, from either side', !/answered/.test(out));
   page.key('a');                          // opens again on the first question not yet answered
   page.key('x');                          // a typed blank: the letter starts the answer
-  ok2('  on a blank to be typed in, a letter starts the answer', /9: x$/.test(out), out.slice(-20));
+  ok2('  on a blank to be typed in, a letter starts the answer', /9: x/.test(out), out.slice(-20));
   process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
   later.forEach(a => ok(...a));
 }
