@@ -588,7 +588,10 @@ the sheet wrote later wins, so neither `git pull` nor Sync has to be the one
 done. Sync is also `s` on the first screen. No dependencies. A book
 read out of a PDF comes a printed line at a time; the terminal joins a line
 that does not end a sentence onto the next one that starts in lower case, so
-it reads in paragraphs.
+it reads in paragraphs, set flush on both edges.
+
+The terminal takes the mouse while EngrowDict is open, so selecting text to
+copy is Shift + drag.
 
 | Key | Does |
 | --- | --- |
@@ -597,6 +600,8 @@ it reads in paragraphs.
 | `Space` `b` / `PgDn` `PgUp` | turn the page |
 | `n` `p` | next / previous chapter or passage |
 | `g` `G` | start / end of the chapter |
+| click a word | its card under the page: the notebook's entry (found under `live` for *lived*), and Google's Vietnamese |
+| wheel | scroll |
 | `/` | look a word up; the card opens under the page, `Esc` closes it |
 | `q` `Esc` | back |
 

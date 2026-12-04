@@ -31,6 +31,16 @@ ok('  but a line that ends a sentence is not run into the next',
 ok('  nor one followed by a capital',
    cli.joinLines(['Reading Jane’s Letters', 'Chapter 34']).length === 2);
 
+/* The page: both edges straight, and a word under the mouse picked out. */
+const j = cli.justify('a very comfortable tunnel without smoke, with panelled walls', 66);
+ok('a line is spread to the full width', j.length === 66 && j.startsWith('a  very'), JSON.stringify(j));
+ok('  but a line of two words is not pulled apart', cli.justify('the end', 66) === 'the end');
+ok('the word under a column is picked out whole',
+   cli.wordAt("  the hobbit's round door", 7) === "hobbit's" && cli.wordAt('fond of visitors—the', 16) === '' && cli.wordAt('fond of visitors—the', 18) === 'the');
+ok('  and found under the form the notebook keeps it in',
+   cli.baseForms('parties').includes('party') && cli.baseForms('lived').includes('live')
+   && cli.baseForms('panelled').includes('panel'));
+
 const doc = cli.chapterDoc(books[0], full, 1);
 ok('a chapter knows its neighbours', !!doc.next() && !!doc.prev());
 ok('  and the first has none before it', !cli.chapterDoc(books[0], full, 0).prev());

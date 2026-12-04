@@ -263,6 +263,93 @@ function wrap(text, width) {
   return out.length ? out : [''];
 }
 
+/* Both edges straight, the way a printed page is: the spaces a line is short
+   by go between its words, from the left. Not the last line of a paragraph,
+   and not a line so short that its words would stand a field apart. */
+function justify(line, width) {
+  const words = line.split(' ');
+  const gaps = words.length - 1;
+  const extra = width - line.length;
+  if (gaps < 1 || extra <= 0 || extra > gaps * 3) return line;
+  const each = Math.floor(extra / gaps), more = extra % gaps;
+  return words.map((w, i) => (i < gaps ? w + ' '.repeat(1 + each + (i < more ? 1 : 0)) : w)).join('');
+}
+
+const plain = t => String(t).replace(/\x1b\[[0-9;]*m/g, '');
+
+/* The word under a column of a line: letters, and an apostrophe or hyphen
+   inside one. */
+function wordAt(line, col) {
+  const t = plain(line);
+  const isW = c => /[A-Za-zÀ-ỹ'’-]/.test(c || '');
+  if (!isW(t[col])) return '';
+  let a = col, b = col;
+  while (a > 0 && isW(t[a - 1])) a--;
+  while (b < t.length - 1 && isW(t[b + 1])) b++;
+  return t.slice(a, b + 1).replace(/^['’-]+|['’-]+$/g, '');
+}
+
+/* What a word in running text might be in the notebook: "lived" is "live",
+   "parties" is "party", "hobbits'" is "hobbit". */
+function baseForms(w) {
+  const x = w.toLowerCase().replace(/’/g, "'").replace(/'s$/, '');
+  const out = [x];
+  const add = f => { if (f.length > 1 && out.indexOf(f) < 0) out.push(f); };
+  if (/ies$/.test(x)) add(x.slice(0, -3) + 'y');
+  if (/ied$/.test(x)) add(x.slice(0, -3) + 'y');
+  if (/es$/.test(x)) add(x.slice(0, -2));
+  if (/s$/.test(x)) add(x.slice(0, -1));
+  if (/ed$/.test(x)) { add(x.slice(0, -2)); add(x.slice(0, -1)); }
+  if (/ing$/.test(x)) { add(x.slice(0, -3)); add(x.slice(0, -3) + 'e'); }
+  if (/(.)\1(ed|ing)$/.test(x)) add(x.replace(/(.)\1(ed|ing)$/, '$1'));
+  if (/ly$/.test(x)) add(x.slice(0, -2));
+  if (/er$|est$/.test(x)) add(x.replace(/(er|est)$/, ''));
+  return out;
+}
+
+function notebookFor(word) {
+  const seen = new Set(), out = [];
+  for (const f of baseForms(word)) {
+    for (const e of lookup(f, 8)) {
+      if (norm(e.word) === norm(f) && !seen.has(e)) { seen.add(e); out.push(e); }
+    }
+  }
+  return out.slice(0, 3);
+}
+
+/* Google Translate, the free endpoint the page uses: the word's Vietnamese,
+   and for a single word the dictionary's other readings by part of speech. */
+function googleVi(text) {
+  const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&dt=bd&q='
+    + encodeURIComponent(text);
+  return fetch(u).then(r => r.json()).then(j => ({
+    vi: (j[0] || []).map(x => x[0]).join(''),
+    more: (j[1] || []).map(b => b[0] + ': ' + (b[1] || []).slice(0, 5).join(', ')),
+  }));
+}
+
+/* The card under the page for a word: the notebook first, Google beside it.
+   `redraw` is called when Google answers. */
+function wordCard(word, width, typed, redraw) {
+  const hits = typed ? lookup(word, 3) : notebookFor(word);
+  const card = { word, lines: [] };
+  const build = g => {
+    const out = [];
+    if (hits.length) hits.forEach(e => entryLines(e, width).forEach(l => out.push(l)));
+    else out.push(C.bold(word) + C.dim('  — not in the notebook'));
+    if (g === undefined) out.push(C.dim('  Google: …'));
+    else if (g) {
+      wrap(g.vi, width - 10).forEach((l, i) => out.push((i ? '          ' : C.dim('  Google: ')) + C.yellow(l)));
+      g.more.forEach(m => wrap(m, width - 4).forEach(l => out.push('    ' + C.dim(l))));
+    }
+    out.push(C.dim('Esc, Enter or a click elsewhere closes this'));
+    card.lines = out.slice(0, Math.max(4, Math.floor(size().rows / 2)));
+  };
+  build(undefined);
+  googleVi(word).then(g => { build(g); redraw(card); }, () => { build(null); redraw(card); });
+  return card;
+}
+
 function paint(lines, status) {
   const { rows } = size();
   const body = lines.slice(0, rows - 1);
@@ -314,6 +401,10 @@ function top() { return stack[stack.length - 1]; }
 function listScreen(title, items, open) {
   let at = 0, first = 0;
   const s = {
+    click(x, y) {
+      const k = first + (y - 3);            // the title, a blank line, then the rows
+      if (y >= 3 && k < items.length) { at = k; s.draw(); open(items[at], at); }
+    },
     draw() {
       const { cols, rows } = size();
       const room = rows - 4;
@@ -361,19 +452,35 @@ function readerScreen(doc) {
     width = Math.min(cols - 4, 88);
     lines = ['', C.bold(doc.title), C.dim(doc.meta), ''];
     for (const p of doc.paras) {
-      wrap(p, width).forEach(l => lines.push(l));
+      const ls = wrap(p, width);
+      ls.forEach((l, i) => lines.push(i < ls.length - 1 ? justify(l, width) : l));
       lines.push('');
     }
   }
+  let card = null, shownPad = 0, shownRoom = 0;
+  const open = (word, typed) => {
+    card = wordCard(word, width, typed, c => { if (card === c && top() === s) s.draw(); });
+    popup = card.lines;
+    s.draw();
+  };
   const s = {
     ownsSlash: true,
-    closeCard() { if (!popup) return false; popup = null; s.draw(); return true; },
+    closeCard() { if (!popup) return false; popup = null; card = null; s.draw(); return true; },
+    click(x, y) {
+      const r = y - 1;
+      const word = r < shownRoom ? wordAt(lines[at + r] || '', x - 1 - shownPad) : '';
+      if (word) open(word, false);
+      else if (popup) s.closeCard();
+    },
     draw() {
       layout();
+      if (card) popup = card.lines;
       const { rows, cols } = size();
       const room = rows - 1 - (popup ? popup.length + 1 : 0);
       at = Math.max(0, Math.min(at, Math.max(0, lines.length - room)));
       const pad = ' '.repeat(Math.max(0, Math.floor((cols - width) / 2)));
+      shownPad = pad.length;
+      shownRoom = room;
       const view = lines.slice(at, at + room).map(l => pad + l);
       if (popup) {
         while (view.length < room) view.push('');
@@ -381,12 +488,12 @@ function readerScreen(doc) {
         popup.forEach(l => view.push(pad + l));
       }
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
-      paint(view, pct + '% · Space/b page · n/p chapter · / look up · q back');
+      paint(view, pct + '% · click a word · Space/b page · n/p chapter · / look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
       const room = size().rows - 2;
-      if (popup && k === 'enter') { popup = null; s.draw(); return; }
+      if (popup && k === 'enter') { s.closeCard(); return; }
       if (k === 'down' || k === 'j') at++;
       else if (k === 'up' || k === 'k') at--;
       else if (k === 'space' || k === 'pgdn' || k === 'right') at += room - 2;
@@ -397,14 +504,8 @@ function readerScreen(doc) {
       else if (k === 'p' && doc.prev) { const d = doc.prev(); if (d) { stack.pop(); go(readerScreen(d)); return; } }
       else if (k === '/') {
         ask('look up: ', q => {
-          if (q) {
-            const hits = lookup(q, 3);
-            popup = hits.length
-              ? [].concat(...hits.map(e => entryLines(e, width))).slice(0, Math.floor(size().rows / 2))
-              : [C.dim('Nothing in the notebook for “' + q + '”.')];
-            popup.push(C.dim('Esc or Enter closes this'));
-          }
-          s.draw();
+          if (q) open(q, true);
+          else s.draw();
         });
         return;
       }
@@ -520,6 +621,7 @@ function syncScreen() {
 
 function quit() {
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  process.stdout.write('\x1b[?1000l\x1b[?1006l');    // the mouse back to the terminal
   process.stdout.write('\x1b[?25h\x1b[?1049l');      // the cursor and the old screen back
   process.exit(0);
 }
@@ -558,8 +660,24 @@ function main() {
     process.exit(1);
   }
   process.stdout.write('\x1b[?1049h\x1b[?25l');      // a screen of its own, no cursor
+  /* Clicks and the wheel come here: a click on a word looks it up. Selecting
+     text to copy is then Shift + drag, in Windows Terminal and VS Code alike. */
+  process.stdout.write('\x1b[?1000h\x1b[?1006h');
   process.stdin.setRawMode(true);
   process.stdin.on('data', buf => {
+    const mice = [...buf.toString('utf8').matchAll(/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g)];
+    if (mice.length) {
+      if (syncing || onKey) return;
+      for (const m of mice) {
+        const b = Number(m[1]), x = Number(m[2]), y = Number(m[3]);
+        if (b === 64 || b === 65) {                      // the wheel: three lines a notch
+          for (let i = 0; i < 3; i++) top().key(b === 64 ? 'up' : 'down');
+        } else if (b === 0 && m[4] === 'M' && top().click) {
+          top().click(x, y);
+        }
+      }
+      return;
+    }
     const k = keyName(buf);
     if (k === 'ctrl-c') return quit();
     if (syncing) return;
@@ -581,4 +699,5 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { norm, wrap, joinLines, lookup, shelf, bookText, chapterDoc, fetchSheetBook };
+module.exports = { norm, wrap, justify, wordAt, baseForms, notebookFor, joinLines, lookup, shelf,
+  bookText, chapterDoc, fetchSheetBook };
