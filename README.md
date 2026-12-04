@@ -568,13 +568,24 @@ version) — the ping lists `books` among what it can do.
 
 ## In a terminal
 
+Once, in the repo: `npm link`. That puts `engrow` on the PATH, so from any
+folder:
+
 ```
-node cli.js              # the shelf, the passages and the dictionary
-node cli.js petrichor    # look one word up and exit
+engrow                   # the shelf, the passages and the dictionary
+engrow petrichor         # look one word up and exit
+engrow --sync            # what ↻ does on the page
 ```
 
-`cli.js` reads what the repo holds — `docs/books/` and `docs/data.json` — so a
-`git pull` is how it picks up what the sheet published. No dependencies. A book
+(`node cli.js` is the same program.) On Windows, delete `engrow.ps1` from
+`%APPDATA%
+pm` if PowerShell refuses to run scripts: `engrow.cmd` is used
+instead.
+
+`cli.js` reads what the repo holds — `docs/books/` and `docs/data.json` — and
+what the last Sync brought down, kept in `~/.engrowdict-data.json`; whichever
+the sheet wrote later wins, so neither `git pull` nor Sync has to be the one
+done. Sync is also `s` on the first screen. No dependencies. A book
 read out of a PDF comes a printed line at a time; the terminal joins a line
 that does not end a sentence onto the next one that starts in lower case, so
 it reads in paragraphs.
@@ -595,7 +606,7 @@ The books kept in the sheet are on the terminal's shelf too, once it has the
 Web App link and key from the page's Settings:
 
 ```
-node cli.js --sheet <Web App link> <key>
+engrow --sheet <Web App link> <key> [<Google Sheet link>]
 ```
 
 They are kept in `~/.engrowdict-sheet.json`, the shelf is read again each time

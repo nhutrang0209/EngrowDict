@@ -1,0 +1,8 @@
+{
+  "name": "engrowdict",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EngrowDict in a terminal: run `npm link` here once, then `engrow` anywhere.",
+  "bin": { "engrow": "cli.js" },
+  "license": "UNLICENSED"
+}

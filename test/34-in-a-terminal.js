@@ -8,6 +8,11 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 const { ok, done } = require('./helpers');
+/* A home of its own, before cli.js reads where its files are: the real one
+   holds whatever the person running the tests keeps in their own sheet. */
+const fs0 = require('fs'), os0 = require('os');
+const scratchHome = fs0.mkdtempSync(path.join(os0.tmpdir(), 'engrowdict-home-'));
+process.env.HOME = process.env.USERPROFILE = scratchHome;
 const cli = require('../cli.js');
 
 const books = cli.shelf();
@@ -91,6 +96,19 @@ ok('`node cli.js <word>` prints the entry and exits', /aardvark/.test(out) && /l
     path.join(__dirname, '..', 'cli.js')], { env, encoding: 'utf8' }, (err, out) => yes((out || '') + (err ? err.message : ''))));
   ok('the sheet\'s book is on the terminal\'s shelf, opens, and is kept to open again offline',
      check.trim() === 'Kept Private|true|Read in a terminal.|true', check.trim());
+
+  /* --sync: what ↻ does. This sheet has no GitHub repo set up, so it sends
+     the notebook back itself, and that copy is the one read from then on. */
+  const synced = await run(['--sync']);
+  ok('--sync reads the sheet and says what came down',
+     /Synced: [\d,]+ entries, \d+ passages read straight from the sheet.*1 book\(s\) in the sheet/.test(synced),
+     synced.trim());
+  const kept = JSON.parse(fs.readFileSync(path.join(home, '.engrowdict-data.json'), 'utf8'));
+  ok('  and keeps the copy, stamped', kept.entries.length > 0 && !!kept.at);
+  const counted = await new Promise(yes => require('child_process').execFile(process.execPath, ['-e',
+    "console.log(require(process.argv[1]).lookup('" + kept.entries[0].word.replace(/'/g, '') + "').length > 0)",
+    path.join(__dirname, '..', 'cli.js')], { env, encoding: 'utf8' }, (err, out) => yes((out || '').trim())));
+  ok('  which the next run looks words up in', counted === 'true', counted);
 
   server.close();
   done();

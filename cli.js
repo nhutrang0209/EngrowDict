@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 /* EngrowDict in a terminal.
 
-     node cli.js                 the shelf, the passages and the dictionary
-     node cli.js <word>          look one word up and exit
-     node cli.js --sheet <Web App link> <key>
-                                 reach the books kept in the sheet too
+     engrow                      the shelf, the passages and the dictionary
+     engrow <word>               look one word up and exit
+     engrow --sync               what ↻ does on the page: the sheet is read and
+                                 published, and the new copy kept here
+     engrow --sheet <Web App link> <key> [<Google Sheet link>]
+                                 once: reach the sheet (its books, and Sync)
 
-   Reads what this repo already holds: docs/books/ for the books and
-   docs/data.json for the passages and the 12k-entry notebook. A `git pull`
-   is how it gets what Sync in the sheet published. No dependencies.
+   `engrow` is this file, put on the PATH by `npm link` in the repo; `node
+   cli.js` is the same thing. Reads what this repo already holds —
+   docs/books/ and docs/data.json — and whatever a Sync brought down since,
+   kept in ~/.engrowdict-data.json. Whichever of the two is newer is read, so
+   neither `git pull` nor Sync has to be the one that is done. No dependencies.
+
+   On the first screen, s syncs.
 
    Keys, everywhere: ↑ ↓ (or j k) move, Enter opens, q or Esc goes back,
    / looks a word up. In the reader: Space / PgDn and b / PgUp turn the page,
@@ -26,6 +32,9 @@ const PLACE_FILE = path.join(os.homedir(), '.engrowdict-cli.json');
    opened once opens again with no network. */
 const CONF_FILE = path.join(os.homedir(), '.engrowdict-sheet.json');
 const BOOK_CACHE = path.join(os.homedir(), '.engrowdict-books');
+/* What the last Sync brought down: the notebook and the passages. */
+const DATA_CACHE = path.join(os.homedir(), '.engrowdict-data.json');
+const REPO = 'nhutrang0209/EngrowDict';
 
 /* ---- the data ------------------------------------------------------------ */
 
@@ -33,9 +42,19 @@ function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { return fallback; }
 }
 
+/* The repo's copy or the one Sync kept, whichever the sheet wrote later. */
+function newer(a, b) {
+  if (!a || !a.entries) return b;
+  if (!b || !b.entries) return a;
+  return String(a.at || '') > String(b.at || '') ? a : b;
+}
+
 let DATA = null;
 function data() {
-  if (!DATA) DATA = readJson(path.join(DOCS, 'data.json'), { entries: [], readings: [] });
+  if (!DATA) {
+    DATA = newer(readJson(DATA_CACHE, null), readJson(path.join(DOCS, 'data.json'), null))
+      || { entries: [], readings: [] };
+  }
   return DATA;
 }
 
@@ -59,7 +78,7 @@ function sheetConf() { return readJson(CONF_FILE, {}); }
 
 function callSheet(payload) {
   const c = sheetConf();
-  if (!c.webApp || !c.key) return Promise.reject(new Error('no Web App link — run: node cli.js --sheet <link> <key>'));
+  if (!c.webApp || !c.key) return Promise.reject(new Error('no Web App link — run: engrow --sheet <link> <key>'));
   return fetch(c.webApp, {
     method: 'POST', redirect: 'follow',
     body: JSON.stringify(Object.assign({ key: c.key, sheet: c.sheetUrl || '' }, payload)),
@@ -82,6 +101,59 @@ function refreshSheetShelf() {
     saveConf(c);
     return c.shelf;
   });
+}
+
+/* ---- Sync, as ↻ on the page does it ----------------------------------------
+
+   The sheet reads itself and publishes data.json to GitHub; the new copy is
+   then fetched from GitHub — the raw file first, which is there as soon as
+   the commit is, and the site second — until it carries the stamp the sheet
+   said it wrote. A sheet with no repo set up sends the data back itself. */
+const SYNC_WAITS = [3000, 4000, 5000, 8000, 10000, 15000, 15000, 20000];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function publishedCopy(stamp, want, say) {
+  const urls = [
+    'https://raw.githubusercontent.com/' + REPO + '/main/docs/data.json',
+    'https://' + REPO.split('/')[0].toLowerCase() + '.github.io/' + REPO.split('/')[1] + '/data.json',
+  ];
+  for (let t = 0; t <= SYNC_WAITS.length; t++) {
+    for (const u of urls) {
+      try {
+        const r = await fetch(u + '?ts=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) continue;
+        const got = await r.json();
+        if (stamp ? got.at === stamp : got.entries && got.entries.length === want) return got;
+      } catch (err) { /* the other one, or the next round */ }
+    }
+    if (t === SYNC_WAITS.length) break;
+    say('Published. Waiting for GitHub to serve the new copy…');
+    await sleep(SYNC_WAITS[t]);
+  }
+  throw new Error('the sheet published, but GitHub is still serving the old copy — try again in a minute');
+}
+
+async function syncAll(say) {
+  say('Reading the sheet… (it takes the sheet a while)');
+  const res = await callSheet({ action: 'sync' });
+  let fresh, how;
+  if (res.published) {
+    fresh = await publishedCopy(res.at, res.entries, say);
+    how = 'published';
+  } else if (res.data && res.data.entries) {
+    fresh = res.data;
+    fresh.at = fresh.at || new Date().toISOString();
+    how = 'read straight from the sheet' + (res.error ? ' (' + res.error + ')' : '');
+  } else {
+    throw new Error(res.error || 'the sheet sent nothing back');
+  }
+  try { fs.writeFileSync(DATA_CACHE, JSON.stringify(fresh)); } catch (err) { /* kept for this run only */ }
+  DATA = fresh;
+  say('Asking the sheet for its books…');
+  const books = await refreshSheetShelf().catch(() => null);
+  return fresh.entries.length.toLocaleString('en-US') + ' entries, '
+    + (fresh.readings || []).length + ' passages ' + how
+    + (books ? ' · ' + books.length + ' book(s) in the sheet' : '');
 }
 
 function fetchSheetBook(slug) {
@@ -416,8 +488,32 @@ function home() {
       readings.map(r => ({ label: r.title })), (_, i) => go(readerScreen(passageDoc(readings, i))))) },
     { label: 'Dictionary', note: data().entries.length.toLocaleString('en-US') + ' entries',
       open: () => go(dictScreen()) },
+    { label: 'Sync', note: sheetConf().webApp ? 'as ↻ on the page (s)' : 'not connected — engrow --sheet <link> <key>',
+      open: () => syncScreen() },
   ];
-  return listScreen('EngrowDict', items, it => it.open());
+  const s = listScreen('EngrowDict', items, it => it.open());
+  s.isHome = true;
+  return s;
+}
+
+/* Sync from the first screen: progress at the foot, the menu redrawn with
+   the new counts when it is done. Keys wait until then. */
+let syncing = false;
+function syncScreen() {
+  if (syncing) return;
+  syncing = true;
+  const say = text => paint(['', '  ' + C.cyan('↻ ') + text], 'syncing — please wait');
+  const finish = line => {
+    syncing = false;
+    stack[0] = home();
+    stack.length = 1;
+    stack[0].draw();
+    const { rows } = size();
+    process.stdout.write('\x1b[' + (rows - 1) + ';1H\x1b[2K' + line);
+  };
+  syncAll(say).then(
+    said => finish(C.green('  ✓ Synced: ' + said)),
+    err => finish(C.red('  ✗ Not synced: ' + err.message)));
 }
 
 /* ---- starting and stopping ------------------------------------------------- */
@@ -432,7 +528,7 @@ function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--sheet') {
     if (!args[1] || !args[2]) {
-      console.log('node cli.js --sheet <Web App link> <key> [<Google Sheet link>]\n'
+      console.log('engrow --sheet <Web App link> <key> [<Google Sheet link>]\n'
         + 'The three are in the page\'s Settings ⚙. They are kept in ' + CONF_FILE + '.');
       return;
     }
@@ -441,6 +537,12 @@ function main() {
       console.log('Connected. ' + list.length + ' book(s) in the sheet: '
         + list.map(b => b.title).join(', '));
     }, err => console.log('Saved, but the sheet did not answer: ' + err.message));
+    return;
+  }
+  if (args[0] === '--sync' || args[0] === '-s') {
+    syncAll(text => console.log(text)).then(
+      said => console.log('Synced: ' + said),
+      err => { console.log('Not synced: ' + err.message); process.exitCode = 1; });
     return;
   }
   const word = args.join(' ');
@@ -452,7 +554,7 @@ function main() {
     return;
   }
   if (!process.stdin.isTTY) {
-    console.error('Run this in a terminal, or give it a word: node cli.js petrichor');
+    console.error('Run this in a terminal, or give it a word: engrow petrichor');
     process.exit(1);
   }
   process.stdout.write('\x1b[?1049h\x1b[?25l');      // a screen of its own, no cursor
@@ -460,7 +562,9 @@ function main() {
   process.stdin.on('data', buf => {
     const k = keyName(buf);
     if (k === 'ctrl-c') return quit();
+    if (syncing) return;
     if (onKey) return onKey(k);
+    if (k === 's' && top().isHome) return syncScreen();
     if (k === 'q' || k === 'esc') {
       // Esc first closes a word card over the page, then leaves the page
       if (top().closeCard && top().closeCard()) return;
