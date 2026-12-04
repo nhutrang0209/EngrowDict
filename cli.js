@@ -468,7 +468,9 @@ function readerScreen(doc) {
   let lines = [], at = 0, width = 0, popup = null;
   function layout() {
     const { cols } = size();
-    width = Math.min(cols - 4, 88);
+    /* The whole window by default; w narrows it to a column a line of which
+       the eye can follow back, and the choice is kept for next time. */
+    width = readPlaces()['@narrow'] ? Math.min(cols - 4, 88) : Math.max(20, cols - 4);
     lines = ['', C.bold(doc.title), C.dim(doc.meta), ''];
     from = [null, null, null, null];
     doc.paras.forEach((p, k) => {
@@ -567,7 +569,7 @@ function readerScreen(doc) {
         popup.forEach(l => view.push(pad + l));
       }
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
-      paint(view, pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · / look up · q back');
+      paint(view, pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · w width · / look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
@@ -579,7 +581,14 @@ function readerScreen(doc) {
         if (sentence) open(sentence, false);
         return;
       }
-      if (k === 'down' || k === 'j') at++;
+      if (k === 'w') {
+        // the same place in the text, at the other width
+        const f = from[at] || from[at + 1];
+        keepPlace('@narrow', readPlaces()['@narrow'] ? 0 : 1);
+        layout();
+        if (f) { const i = from.findIndex(g => g && g.p === f.p); if (i > -1) at = i; }
+      }
+      else if (k === 'down' || k === 'j') at++;
       else if (k === 'up' || k === 'k') at--;
       else if (k === 'space' || k === 'pgdn' || k === 'right') at += room - 2;
       else if (k === 'b' || k === 'pgup' || k === 'left') at -= room - 2;
