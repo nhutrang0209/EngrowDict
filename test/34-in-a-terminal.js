@@ -41,6 +41,37 @@ ok('  and found under the form the notebook keeps it in',
    cli.baseForms('parties').includes('party') && cli.baseForms('lived').includes('live')
    && cli.baseForms('panelled').includes('panel'));
 
+ok('the sentence a word stands in, for t',
+   cli.sentenceAround('In a hole there lived a hobbit. Not a nasty, wet hole. It was comfort.', 7)
+     === 'Not a nasty, wet hole.');
+
+/* A stretch of the page dragged over is the text the card translates, with
+   the spaces justification put in closed up again. */
+{
+  const write = process.stdout.write, cols = process.stdout.columns, rows = process.stdout.rows;
+  const realFetch = global.fetch;
+  let out = '';
+  process.stdout.write = t => { out = t; return true; };
+  process.stdout.columns = 80; process.stdout.rows = 30;
+  global.fetch = () => new Promise(() => {});
+  const page = cli.readerScreen({ id: 'test:drag', title: 'T', meta: 'm', prev: () => null, next: () => null,
+    paras: ['In a hole in the ground there lived a hobbit. Not a nasty, dirty, wet hole, filled with the '
+      + 'ends of worms and an oozy smell, nor yet a dry, bare, sandy hole.'] });
+  page.draw();
+  const lines = out.split('\n');
+  const y = lines.findIndex(r => /In\s+a\s+hole/.test(r)) + 1, x = lines[y - 1].search(/hole/) + 1;
+  page.press(x, y); page.drag(x + 30, y); page.drag(x + 10, y + 1); page.release(x + 10, y + 1);
+  const dragged = out;
+  page.press(x + 1, y); page.release(x + 1, y); page.key('t');
+  const sentence = out;
+  process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
+  global.fetch = realFetch;
+  ok('dragging over a stretch of the page puts that stretch on the card',
+     /hole in the ground there lived a hobbit\. Not a nasty, dirty, wet hole,\s+filled with the/.test(dragged));
+  ok('  and t on a clicked word puts its whole sentence there',
+     /\n\s+In a hole in the ground there lived a hobbit\.\n/.test(sentence));
+}
+
 const doc = cli.chapterDoc(books[0], full, 1);
 ok('a chapter knows its neighbours', !!doc.next() && !!doc.prev());
 ok('  and the first has none before it', !cli.chapterDoc(books[0], full, 0).prev());

@@ -307,6 +307,18 @@ function baseForms(w) {
   return out;
 }
 
+/* The sentence around the n-th word of a paragraph. */
+function sentenceAround(para, n) {
+  const words = String(para).split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  n = Math.max(0, Math.min(n, words.length - 1));
+  const ends = w => /[.!?…]["”’)\]]*$/.test(w);
+  let a = n, b = n;
+  while (a > 0 && !ends(words[a - 1])) a--;
+  while (b < words.length - 1 && !ends(words[b])) b++;
+  return words.slice(a, b + 1).join(' ');
+}
+
 function notebookFor(word) {
   const seen = new Set(), out = [];
   for (const f of baseForms(word)) {
@@ -331,18 +343,25 @@ function googleVi(text) {
 /* The card under the page for a word: the notebook first, Google beside it.
    `redraw` is called when Google answers. */
 function wordCard(word, width, typed, redraw) {
-  const hits = typed ? lookup(word, 3) : notebookFor(word);
+  /* More than one word is a phrase or a sentence: the notebook is asked for
+     it whole (an idiom, a phrasal verb), and otherwise it is shown as it
+     reads, with Google's Vietnamese under it. */
+  const long = /\s/.test(word.trim());
+  const hits = long ? lookup(word, 8).filter(e => norm(e.word) === norm(word)).slice(0, 2)
+    : typed ? lookup(word, 3) : notebookFor(word);
   const card = { word, lines: [] };
   const build = g => {
     const out = [];
     if (hits.length) hits.forEach(e => entryLines(e, width).forEach(l => out.push(l)));
+    else if (long) wrap(word, width - 2).forEach(l => out.push('  ' + C.dim(l)));
     else out.push(C.bold(word) + C.dim('  — not in the notebook'));
     if (g === undefined) out.push(C.dim('  Google: …'));
     else if (g) {
       wrap(g.vi, width - 10).forEach((l, i) => out.push((i ? '          ' : C.dim('  Google: ')) + C.yellow(l)));
       g.more.forEach(m => wrap(m, width - 4).forEach(l => out.push('    ' + C.dim(l))));
     }
-    out.push(C.dim('Esc, Enter or a click elsewhere closes this'));
+    out.push(C.dim(long ? 'Esc, Enter or a click elsewhere closes this'
+      : 't: the whole sentence · Esc, Enter or a click elsewhere closes this'));
     card.lines = out.slice(0, Math.max(4, Math.floor(size().rows / 2)));
   };
   build(undefined);
@@ -451,13 +470,34 @@ function readerScreen(doc) {
     const { cols } = size();
     width = Math.min(cols - 4, 88);
     lines = ['', C.bold(doc.title), C.dim(doc.meta), ''];
-    for (const p of doc.paras) {
+    from = [null, null, null, null];
+    doc.paras.forEach((p, k) => {
       const ls = wrap(p, width);
-      ls.forEach((l, i) => lines.push(i < ls.length - 1 ? justify(l, width) : l));
+      let before = 0;                       // words of the paragraph on the lines above
+      ls.forEach((l, i) => {
+        lines.push(i < ls.length - 1 ? justify(l, width) : l);
+        from.push({ p: k, before });
+        before += l.split(' ').filter(Boolean).length;
+      });
       lines.push('');
-    }
+      from.push(null);
+    });
   }
-  let card = null, shownPad = 0, shownRoom = 0;
+  let from = [];                            // for each line: its paragraph, and the words before it
+  let card = null, shownPad = 0, shownRoom = 0, clicked = null, sel = null;
+  const spot = (x, y) => ({ r: at + Math.max(0, Math.min(y - 1, shownRoom - 1)), c: Math.max(0, x - 1 - shownPad) });
+  const order = (a, b) => (a.r < b.r || (a.r === b.r && a.c <= b.c) ? [a, b] : [b, a]);
+  /* The text between two places on the page, the way it reads: the spaces a
+     justified line was spread with closed up again. */
+  const between = (a, b) => {
+    const [p, q] = order(a, b);
+    const out = [];
+    for (let r = p.r; r <= q.r; r++) {
+      const t = plain(lines[r] || '');
+      out.push(t.slice(r === p.r ? p.c : 0, r === q.r ? q.c + 1 : t.length));
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  };
   const open = (word, typed) => {
     card = wordCard(word, width, typed, c => { if (card === c && top() === s) s.draw(); });
     popup = card.lines;
@@ -468,9 +508,40 @@ function readerScreen(doc) {
     closeCard() { if (!popup) return false; popup = null; card = null; s.draw(); return true; },
     click(x, y) {
       const r = y - 1;
-      const word = r < shownRoom ? wordAt(lines[at + r] || '', x - 1 - shownPad) : '';
-      if (word) open(word, false);
-      else if (popup) s.closeCard();
+      const col = x - 1 - shownPad;
+      const word = r < shownRoom ? wordAt(lines[at + r] || '', col) : '';
+      clicked = null;
+      if (word) {
+        const f = from[at + r];
+        if (f) {
+          // which word of the line it is, counting the ones before the column
+          const n = plain(lines[at + r]).slice(0, col + 1).split(' ').filter(Boolean).length - 1;
+          clicked = { p: f.p, n: f.before + n };
+        }
+        open(word, false);
+      } else if (popup) s.closeCard();
+    },
+    /* Pressed, dragged, let go: a stretch of the page, shown in reverse while
+       it is chosen and translated when the button comes up. A press let go
+       where it was pressed is a click. */
+    press(x, y) {
+      if (y - 1 >= shownRoom) return;           // on the card: nothing to choose there
+      const a = spot(x, y);
+      sel = { a, b: a, moved: false };
+    },
+    drag(x, y) {
+      if (!sel) return;
+      const b = spot(x, y);
+      if (b.r !== sel.b.r || b.c !== sel.b.c) { sel.b = b; sel.moved = true; s.draw(); }
+    },
+    release(x, y) {
+      if (!sel) { if (y - 1 >= shownRoom && popup) return; return s.click(x, y); }
+      const was = sel;
+      sel = null;
+      if (!was.moved) return s.click(x, y);
+      const text = between(was.a, was.b);
+      clicked = null;
+      if (text) open(text, false); else s.draw();
     },
     draw() {
       layout();
@@ -481,19 +552,33 @@ function readerScreen(doc) {
       const pad = ' '.repeat(Math.max(0, Math.floor((cols - width) / 2)));
       shownPad = pad.length;
       shownRoom = room;
-      const view = lines.slice(at, at + room).map(l => pad + l);
+      const view = lines.slice(at, at + room).map((l, i) => {
+        if (!sel || !sel.moved) return pad + l;
+        const [p, q] = order(sel.a, sel.b);
+        const r = at + i;
+        if (r < p.r || r > q.r) return pad + l;
+        const t = plain(l);
+        const a = r === p.r ? p.c : 0, b = r === q.r ? q.c + 1 : t.length;
+        return pad + t.slice(0, a) + C.inverse(t.slice(a, b)) + t.slice(b);
+      });
       if (popup) {
         while (view.length < room) view.push('');
         view.push(C.dim('─'.repeat(Math.min(cols, width + pad.length * 2))));
         popup.forEach(l => view.push(pad + l));
       }
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
-      paint(view, pct + '% · click a word · Space/b page · n/p chapter · / look up · q back');
+      paint(view, pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · / look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
       const room = size().rows - 2;
       if (popup && k === 'enter') { s.closeCard(); return; }
+      if (popup && k === 't' && clicked) {
+        const sentence = sentenceAround(doc.paras[clicked.p], clicked.n);
+        clicked = null;
+        if (sentence) open(sentence, false);
+        return;
+      }
       if (k === 'down' || k === 'j') at++;
       else if (k === 'up' || k === 'k') at--;
       else if (k === 'space' || k === 'pgdn' || k === 'right') at += room - 2;
@@ -621,7 +706,7 @@ function syncScreen() {
 
 function quit() {
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
-  process.stdout.write('\x1b[?1000l\x1b[?1006l');    // the mouse back to the terminal
+  process.stdout.write('\x1b[?1002l\x1b[?1000l\x1b[?1006l');    // the mouse back to the terminal
   process.stdout.write('\x1b[?25h\x1b[?1049l');      // the cursor and the old screen back
   process.exit(0);
 }
@@ -662,7 +747,7 @@ function main() {
   process.stdout.write('\x1b[?1049h\x1b[?25l');      // a screen of its own, no cursor
   /* Clicks and the wheel come here: a click on a word looks it up. Selecting
      text to copy is then Shift + drag, in Windows Terminal and VS Code alike. */
-  process.stdout.write('\x1b[?1000h\x1b[?1006h');
+  process.stdout.write('\x1b[?1000h\x1b[?1002h\x1b[?1006h');
   process.stdin.setRawMode(true);
   process.stdin.on('data', buf => {
     const mice = [...buf.toString('utf8').matchAll(/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g)];
@@ -672,6 +757,11 @@ function main() {
         const b = Number(m[1]), x = Number(m[2]), y = Number(m[3]);
         if (b === 64 || b === 65) {                      // the wheel: three lines a notch
           for (let i = 0; i < 3; i++) top().key(b === 64 ? 'up' : 'down');
+        } else if (top().press) {
+          // a screen that chooses text: the press, the drag and the letting go
+          if (b === 0 && m[4] === 'M') top().press(x, y);
+          else if (b === 32 && m[4] === 'M') top().drag(x, y);
+          else if (b === 0 && m[4] === 'm') top().release(x, y);
         } else if (b === 0 && m[4] === 'M' && top().click) {
           top().click(x, y);
         }
@@ -699,5 +789,5 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { norm, wrap, justify, wordAt, baseForms, notebookFor, joinLines, lookup, shelf,
+module.exports = { readerScreen, norm, wrap, justify, wordAt, baseForms, notebookFor, sentenceAround, joinLines, lookup, shelf,
   bookText, chapterDoc, fetchSheetBook };

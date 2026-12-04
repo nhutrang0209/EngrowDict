@@ -601,6 +601,8 @@ copy is Shift + drag.
 | `n` `p` | next / previous chapter or passage |
 | `g` `G` | start / end of the chapter |
 | click a word | its card under the page: the notebook's entry (found under `live` for *lived*), and Google's Vietnamese |
+| drag over text | a phrase or a sentence, translated by Google on the card |
+| `t` on a word's card | the whole sentence the word stands in, translated |
 | wheel | scroll |
 | `/` | look a word up; the card opens under the page, `Esc` closes it |
 | `q` `Esc` | back |
