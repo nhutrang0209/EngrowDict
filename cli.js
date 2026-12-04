@@ -658,6 +658,59 @@ function readerScreen(doc) {
     popup = card.lines;
     s.draw();
   };
+  /* A word chosen from the keyboard, for terminals that keep the mouse to
+     themselves. Enter puts it on the first word on screen; the arrows move it
+     a word or a line; Enter again looks the word up; t translates its
+     sentence; v holds one end so the arrows choose a stretch to translate. */
+  let cur = null, anchor = null;
+  const wordsOn = r => (from[r] ? [...plain(lines[r] || '').matchAll(/[A-Za-zÀ-ỹ0-9'’-]+/g)]
+    .map(m => ({ a: m.index, b: m.index + m[0].length - 1 })) : []);
+  const textRows = () => from.map((f, i) => (f ? i : -1)).filter(i => i > -1);
+  const startCursor = () => {
+    const rows = textRows().filter(r => r >= at);
+    if (!rows.length) return;
+    const w = wordsOn(rows[0])[0];
+    cur = { r: rows[0], c: w ? w.a : 0 };
+    anchor = null;
+  };
+  const curWord = () => wordsOn(cur.r).find(w => cur.c >= w.a && cur.c <= w.b) || wordsOn(cur.r)[0];
+  const moveCursor = k => {
+    const ws = wordsOn(cur.r), i = ws.findIndex(w => cur.c >= w.a && cur.c <= w.b);
+    const rows = textRows(), ri = rows.indexOf(cur.r);
+    if (k === 'right' || k === 'l') {
+      if (i < ws.length - 1) cur.c = ws[i + 1].a;
+      else if (ri < rows.length - 1) { cur.r = rows[ri + 1]; cur.c = (wordsOn(cur.r)[0] || { a: 0 }).a; }
+    } else if (k === 'left' || k === 'h') {
+      if (i > 0) cur.c = ws[i - 1].a;
+      else if (ri > 0) { cur.r = rows[ri - 1]; const l = wordsOn(cur.r); cur.c = (l[l.length - 1] || { a: 0 }).a; }
+    } else if (k === 'down' || k === 'j' || k === 'up' || k === 'k') {
+      const to = rows[ri + (k === 'down' || k === 'j' ? 1 : -1)];
+      if (to === undefined) return;
+      // the word nearest the same column on the next line
+      const l = wordsOn(to);
+      const near = l.reduce((best, w) => (Math.abs(w.a - cur.c) < Math.abs(best.a - cur.c) ? w : best), l[0] || { a: 0 });
+      cur.r = to; cur.c = near.a;
+    }
+    // keep it on the screen
+    if (cur.r < at) at = cur.r;
+    if (cur.r >= at + shownRoom) at = cur.r - shownRoom + 1;
+  };
+  const cursorEnd = () => { const w = curWord(); return { r: cur.r, c: w ? w.b : cur.c }; };
+  const lookAtCursor = () => {
+    if (anchor) {
+      const text = between(anchor, cursorEnd());
+      anchor = null;
+      clicked = null;
+      if (text) open(text, false);
+      return;
+    }
+    const w = curWord();
+    if (!w) return;
+    const word = plain(lines[cur.r]).slice(w.a, w.b + 1).replace(/^['’-]+|['’-]+$/g, '');
+    const n = plain(lines[cur.r]).slice(0, w.a + 1).split(' ').filter(Boolean).length - 1;
+    clicked = { p: from[cur.r].p, n: from[cur.r].before + n };
+    open(word, false);
+  };
   const r0 = doc.reading;
   const openQuiz = () => {
     if (!r0 || !r0.quiz) return false;
@@ -747,6 +800,7 @@ function readerScreen(doc) {
     ownsSlash: true,
     closeCard() {
       if (popup) { popup = null; card = null; s.draw(); return true; }
+      if (cur) { cur = null; anchor = null; s.draw(); return true; }
       // Esc puts the questions away before it leaves the passage, whichever
       // side has the keys; the passage stays where it was
       if (quiz) { quiz = null; s.draw(); return true; }
@@ -807,9 +861,13 @@ function readerScreen(doc) {
       const pad = ' '.repeat(split() ? 1 : Math.max(0, Math.floor((cols - width) / 2)));
       shownPad = pad.length;
       shownRoom = room;
+      const lit = sel && sel.moved ? sel
+        : cur ? (anchor ? { a: anchor, b: cursorEnd() }
+          : (w => ({ a: { r: cur.r, c: w ? w.a : cur.c }, b: { r: cur.r, c: w ? w.b : cur.c } }))(curWord()))
+        : null;
       let view = lines.slice(at, at + room).map((l, i) => {
-        if (!sel || !sel.moved) return pad + l;
-        const [p, q] = order(sel.a, sel.b);
+        if (!lit) return pad + l;
+        const [p, q] = order(lit.a, lit.b);
         const r = at + i;
         if (r < p.r || r > q.r) return pad + l;
         const t = plain(l);
@@ -841,12 +899,29 @@ function readerScreen(doc) {
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
       paint(view, quiz && quiz.focus === 'quiz'
         ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
-        : pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · w width · '
+        : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · v lets go · Esc stops'
+          : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · v choose a stretch · Esc stops')
+        : pct + '% · Enter pick a word · click a word, drag over a sentence · Space/b page · n/p chapter · w width · '
           + (quiz ? 'Tab questions · a or Esc closes them · ' : r0 && r0.quiz ? 'a questions · ' : '') + '/ look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
       const room = size().rows - 2;
+      if (cur && (!quiz || quiz.focus === 'text')) {
+        if (['left', 'right', 'up', 'down', 'h', 'j', 'k', 'l'].includes(k)) {
+          popup = null; card = null; moveCursor(k); s.draw(); return;
+        }
+        if (k === 'enter') { lookAtCursor(); return; }
+        if (k === 'v') { anchor = anchor ? null : { r: cur.r, c: (curWord() || { a: cur.c }).a }; s.draw(); return; }
+        if (k === 't' && !anchor) {
+          lookAtCursor();
+          const sentence = clicked && sentenceAround(doc.paras[clicked.p], clicked.n);
+          clicked = null;
+          if (sentence) open(sentence, false);
+          return;
+        }
+      }
+      if (!cur && k === 'enter' && !popup && (!quiz || quiz.focus === 'text')) { startCursor(); s.draw(); return; }
       if (popup && k === 'enter') { s.closeCard(); return; }
       if (k === '\t' && quiz) { quiz.focus = quiz.focus === 'quiz' ? 'text' : 'quiz'; s.draw(); return; }
       if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);

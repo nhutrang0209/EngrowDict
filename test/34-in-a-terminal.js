@@ -64,8 +64,21 @@ ok('the sentence a word stands in, for t',
   const dragged = out;
   page.press(x + 1, y); page.release(x + 1, y); page.key('t');
   const sentence = out;
+  page.closeCard(); page.closeCard();
+  const kb = cli.readerScreen({ id: 'test:keys', title: 'T', meta: 'm', prev: () => null, next: () => null,
+    paras: ['In a hole in the ground there lived a hobbit. Not a nasty, dirty, wet hole, filled with the '
+      + 'ends of worms and an oozy smell, nor yet a dry, bare, sandy hole.'] });
+  kb.draw();
+  kb.key('enter'); kb.key('right'); kb.key('right'); kb.key('enter');
+  const picked = out;
+  kb.key('down'); kb.key('v'); kb.key('right'); kb.key('right'); kb.key('enter');
+  const stretch = out;
   process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
   global.fetch = realFetch;
+  ok('without a mouse: Enter picks a word, the arrows move it, Enter looks it up',
+     /\n  hole  — not in the notebook/.test(picked), picked.split('\n').slice(-4).join(' / '));
+  ok('  v holds one end, and Enter translates the stretch chosen',
+     /\n\s+with the ends\n/.test(stretch), stretch.split('\n').slice(-4).join(' / '));
   ok('dragging over a stretch of the page puts that stretch on the card',
      /hole in the ground there lived a hobbit\. Not a nasty, dirty, wet hole,\s+filled with the/.test(dragged));
   ok('  and t on a clicked word puts its whole sentence there',

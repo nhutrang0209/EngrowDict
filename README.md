@@ -600,6 +600,7 @@ copy is Shift + drag.
 | `Space` `b` / `PgDn` `PgUp` | turn the page |
 | `n` `p` | next / previous chapter or passage |
 | `g` `G` | start / end of the chapter |
+| `Enter` | pick a word from the keyboard: `←` `→` a word, `↑` `↓` a line, `Enter` looks it up, `t` its sentence, `v` holds one end to choose a stretch, `Esc` stops — for terminals that keep the mouse to themselves |
 | click a word | its card under the page: the notebook's entry (found under `live` for *lived*), and Google's Vietnamese |
 | drag over text | a phrase or a sentence, translated by Google on the card |
 | `t` on a word's card | the whole sentence the word stands in, translated |
