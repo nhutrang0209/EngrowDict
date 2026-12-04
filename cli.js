@@ -747,8 +747,9 @@ function readerScreen(doc) {
     ownsSlash: true,
     closeCard() {
       if (popup) { popup = null; card = null; s.draw(); return true; }
-      // Esc on the questions puts them away; the passage stays where it was
-      if (quiz && quiz.focus === 'quiz') { quiz = null; s.draw(); return true; }
+      // Esc puts the questions away before it leaves the passage, whichever
+      // side has the keys; the passage stays where it was
+      if (quiz) { quiz = null; s.draw(); return true; }
       return false;
     },
     click(x, y) {
@@ -839,9 +840,9 @@ function readerScreen(doc) {
       }
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
       paint(view, quiz && quiz.focus === 'quiz'
-        ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc close'
+        ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
         : pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · w width · '
-          + (quiz ? 'Tab questions · ' : r0 && r0.quiz ? 'a questions · ' : '') + '/ look up · q back');
+          + (quiz ? 'Tab questions · a or Esc closes them · ' : r0 && r0.quiz ? 'a questions · ' : '') + '/ look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
@@ -849,7 +850,8 @@ function readerScreen(doc) {
       if (popup && k === 'enter') { s.closeCard(); return; }
       if (k === '\t' && quiz) { quiz.focus = quiz.focus === 'quiz' ? 'text' : 'quiz'; s.draw(); return; }
       if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);
-      if (k === 'a' && !quiz) { if (openQuiz()) s.draw(); return; }
+      // a opens the questions and, from the passage, a again puts them away
+      if (k === 'a') { if (quiz) { quiz = null; s.draw(); } else if (openQuiz()) s.draw(); return; }
       if (popup && k === 't' && clicked) {
         const sentence = sentenceAround(doc.paras[clicked.p], clicked.n);
         clicked = null;

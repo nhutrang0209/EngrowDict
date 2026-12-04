@@ -101,6 +101,11 @@ ok('the sentence a word stands in, for t',
     + cli.answerOf(reading, 7) + '|' + cli.answerOf(reading, 8);
   ok2('  a letter answers, and t n f are TRUE, NOT GIVEN, FALSE', kept === 'B|TRUE|NOT GIVEN|FALSE', kept);
   ok2('  the answers show in their boxes', /\[5 B\]/.test(out) && /\[7 NOT GIVEN\]/.test(out));
+  page.key('	'); page.key('a');
+  ok2('  a from the passage puts them away again', !/answered/.test(out));
+  page.key('a'); page.key('	'); page.closeCard();
+  ok2('  and so does Esc, from either side', !/answered/.test(out));
+  page.key('a');                          // opens again on the first question not yet answered
   page.key('x');                          // a typed blank: the letter starts the answer
   ok2('  on a blank to be typed in, a letter starts the answer', /9: x$/.test(out), out.slice(-20));
   process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
