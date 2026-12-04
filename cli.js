@@ -525,6 +525,7 @@ function paint(lines, status) {
 /* ---- keys ----------------------------------------------------------------- */
 
 let onKey = null;
+let onMouse = null;          // while a line is typed: a click, for the screen to place
 function keyName(buf) {
   const s = buf.toString('utf8');
   const map = {
@@ -550,11 +551,20 @@ function ask(prompt, done, start, opts) {
      so far would find, the way the page's search box does. */
   const changed = () => { if (opts.live) opts.live(typed); draw(); };
   changed();
-  const end = v => { onKey = null; process.stdout.write('\x1b[?25l'); done(v); };
+  let over = false;
+  const end = v => { over = true; onKey = null; onMouse = null; process.stdout.write('\x1b[?25l'); done(v); };
+  // the keys that have names are not letters to type
+  const named = ['up', 'down', 'left', 'right', 'pgup', 'pgdn', 'home', 'end', 'ctrl-c'];
+  /* The screen may take a key first (the arrows through what it suggests)
+     and a click, and end the typing with a word of its own. */
+  if (opts.click) onMouse = (x, y) => opts.click(x, y, end);
   onKey = k => {
+    if (opts.keys && opts.keys(k, end, typed)) { if (!over) draw(); return; }
     if (k === 'enter') return end(typed.trim());
     if (k === 'esc') return end('');
     if (k === 'backspace') typed = typed.slice(0, -1);
+    else if (k === 'space') typed += ' ';
+    else if (named.includes(k)) return;
     else if (k.length >= 1 && !k.startsWith('\x1b') && k >= ' ') typed += k;
     changed();
   };
@@ -562,12 +572,13 @@ function ask(prompt, done, start, opts) {
 
 /* What the search box shows under it while a word is being typed: one line
    an entry, the word and its first Vietnamese. */
-function suggestions(q, width, n) {
-  return lookup(q, n || 6).map(e => {
+function suggestions(q, width, n, pick, hits) {
+  return (hits || lookup(q, n || 6)).map((e, i) => {
     const vi = (e.senses || []).map(x => x.vi).filter(Boolean).slice(0, 2).join('; ');
     const head = C.bold(e.word) + (e.pos ? ' ' + C.dim(e.pos + '.') : '');
     const room = Math.max(0, width - plain(head).length - 4);
-    return '  ' + head + '  ' + C.green(vi.length > room ? vi.slice(0, Math.max(0, room - 1)) + '…' : vi);
+    const line = head + '  ' + C.green(vi.length > room ? vi.slice(0, Math.max(0, room - 1)) + '…' : vi);
+    return i === pick ? C.cyan('› ') + C.inverse(plain(line)) : '  ' + line;
   });
 }
 
@@ -732,10 +743,19 @@ function readerScreen(doc) {
     open(word, false);
   };
   const r0 = doc.reading;
-  let searching = false;
+  let searching = false, popupAt = 0;
   const search = () => {
     searching = true;
     card = null;
+    /* What the letters so far find, and the one the arrows are on: Enter
+       opens that one, or, with none chosen, what was typed. */
+    let hits = [], pick = -1, typedNow = '';
+    const show = () => {
+      const w = Math.min(size().cols - 4, 100);
+      popup = typedNow ? suggestions(typedNow, w, 6, pick, hits) : null;
+      if (typedNow && !hits.length) popup = [C.dim('  nothing in the notebook starts with “' + typedNow + '” — Enter asks Google')];
+      s.draw();
+    };
     ask(' / ', q => {
       searching = false;
       popup = null;
@@ -743,12 +763,20 @@ function readerScreen(doc) {
       else s.draw();
     }, '', {
       row: () => size().rows - 1,
-      hint: 'type a word, English or Vietnamese · Enter shows it · Esc goes back to reading',
-      live: q => {
-        const w = Math.min(size().cols - 4, 100);
-        popup = q ? suggestions(q, w, 6) : null;
-        if (q && !popup.length) popup = [C.dim('  nothing in the notebook starts with “' + q + '” — Enter asks Google')];
-        s.draw();
+      hint: 'type a word, English or Vietnamese · ↑↓ or a click chooses · Enter shows it · Esc goes back',
+      live: q => { typedNow = q; hits = q ? lookup(q, 6) : []; pick = -1; show(); },
+      keys: (k, end) => {
+        if (!hits.length) return false;
+        if (k === 'down' || k === '\t') pick = (pick + 1) % hits.length;
+        else if (k === 'up') pick = pick <= 0 ? hits.length - 1 : pick - 1;
+        else if (k === 'enter' && pick > -1) { end(hits[pick].word); return true; }
+        else return false;
+        show();
+        return true;
+      },
+      click: (x, y, end) => {
+        const i = y - popupAt;
+        if (i >= 0 && i < hits.length) end(hits[i].word);
       },
     });
   };
@@ -937,6 +965,7 @@ function readerScreen(doc) {
       if (popup) {
         while (view.length < room) view.push('');
         view.push(C.dim('─'.repeat(Math.min(cols, width + pad.length * 2))));
+        popupAt = view.length + 1;              // the screen row of the card's first line
         popup.forEach(l => view.push(pad + l));
       }
       while (view.length < rows - 2) view.push('');
@@ -1154,7 +1183,16 @@ function main() {
   process.stdin.on('data', buf => {
     const mice = [...buf.toString('utf8').matchAll(/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g)];
     if (mice.length) {
-      if (syncing || onKey) return;
+      if (syncing) return;
+      if (onKey) {
+        // typing: the wheel walks what is suggested, a click takes one
+        for (const m of mice) {
+          const b = Number(m[1]);
+          if (b === 64 || b === 65) onKey(b === 64 ? 'up' : 'down');
+          else if (b === 0 && m[4] === 'M' && onMouse) onMouse(Number(m[2]), Number(m[3]));
+        }
+        return;
+      }
       for (const m of mice) {
         const b = Number(m[1]), x = Number(m[2]), y = Number(m[3]);
         if (b === 64 || b === 65) {                      // the wheel: three lines a notch
@@ -1191,6 +1229,6 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { typeKey: k => onKey && onKey(k), readerScreen, passageDoc, webQuiz, quizLines, pickValue, takeAnswers, answerOf, sendAnswers,
+module.exports = { typeKey: k => onKey && onKey(k), clickWhileTyping: (x, y) => onMouse && onMouse(x, y), readerScreen, passageDoc, webQuiz, quizLines, pickValue, takeAnswers, answerOf, sendAnswers,
   keepAnswer, norm, wrap, justify, wordAt, baseForms, notebookFor, sentenceAround, joinLines, lookup, shelf,
   bookText, chapterDoc, fetchSheetBook };

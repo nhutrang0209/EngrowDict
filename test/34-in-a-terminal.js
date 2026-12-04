@@ -80,6 +80,35 @@ ok('the sentence a word stands in, for t',
   for (const ch of 'binh yen') cli.typeKey(ch);
   const viTyping = seen;
   cli.typeKey('esc');
+  // the arrows walk the suggestions and Enter opens the one chosen
+  const bare = t => t.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+  page.key('/');
+  for (const ch of 'seren') cli.typeKey(ch);
+  page.draw();                     // the frame as it stands, the box's line drawn over it after
+  const listed = bare(out).split('\n').map(l => l.trim()).filter(l => /^seren\S*\s+(n|v|adj|adv)\./.test(l))
+    .map(l => l.split(' ')[0]);
+  cli.typeKey('down'); cli.typeKey('down');
+  page.draw();
+  const walked = out;
+  cli.typeKey('enter');
+  const chosen = bare(out);
+  // a click on a suggestion opens it
+  page.closeCard();
+  page.key('/');
+  for (const ch of 'seren') cli.typeKey(ch);
+  page.draw();
+  const at = bare(out).split('\n').findIndex(l => /^\s+serendipity/.test(l)) + 1;
+  cli.clickWhileTyping(5, at);
+  const clickedOne = out;
+  // a space is a space, the arrows are not letters
+  page.closeCard();
+  page.key('/');
+  seen = '';
+  for (const ch of 'binh') cli.typeKey(ch);
+  cli.typeKey('space'); cli.typeKey('left');
+  for (const ch of 'yen') cli.typeKey(ch);
+  const spaced = bare(seen);
+  cli.typeKey('esc');
   page.closeCard(); page.closeCard();
   const kb = cli.readerScreen({ id: 'test:keys', title: 'T', meta: 'm', prev: () => null, next: () => null,
     paras: ['In a hole in the ground there lived a hobbit. Not a nasty, dirty, wet hole, filled with the '
@@ -99,6 +128,10 @@ ok('the sentence a word stands in, for t',
   ok('  / and a few letters show what they would find', /serendipity n\.\s+sự tình cờ may mắn/.test(typing));
   ok('  Enter shows the whole entry', /the fact of finding interesting or valuable things by chance/.test(looked));
   ok('  and Vietnamese finds the English', /serene adj\./.test(viTyping));
+  ok('  ↓ chooses a suggestion, shown marked', new RegExp('› (\\x1b\\[7m)?' + listed[1]).test(walked) && listed.length >= 2, listed.join(','));
+  ok('  Enter opens the one chosen', listed[1] && chosen.split('─').pop().includes(listed[1]), listed[1]);
+  ok('  a click on a suggestion opens it', at > 0 && /the fact of finding interesting or valuable things by chance/.test(clickedOne), 'row ' + at);
+  ok('  the space bar types a space, the arrows type nothing', /binh yen/.test(spaced) && !/binhleft|binh ?space/.test(spaced));
   ok('dragging over a stretch of the page puts that stretch on the card',
      /hole in the ground there lived a hobbit\. Not a nasty, dirty, wet hole,\s+filled with the/.test(dragged));
   ok('  and t on a clicked word puts its whole sentence there',
