@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const vm = require('vm');
 
 const ROOT = __dirname;
 const DOCS = path.join(ROOT, 'docs');
@@ -103,6 +104,139 @@ function refreshSheetShelf() {
   });
 }
 
+/* ---- the questions on a passage ------------------------------------------
+
+   Read with the page's own code, taken out of app.js, so a set is numbered
+   here exactly as it is on the page — question 27 is question 27 on both —
+   and an answer given in one is in the right box in the other. */
+const QUIZ_PARTS = ['norm', 'TFNG', 'YNNG', 'SHORTHAND', 'QKINDS', 'NUMWORD', 'FIG_RE', 'BLANK_RE',
+  'TAIL_RE', 'firstBox', 'boxesIn', 'wantsIn', 'qShape', 'letterAt', 'bankItem', 'ansOf',
+  'blockOf', 'parseQuiz', 'quizMarks'];
+let WEBQ = null;
+function webQuiz() {
+  if (WEBQ) return WEBQ;
+  const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').split(/\r?\n/);
+  const grab = name => {
+    const re = new RegExp('^  (function ' + name + '[(]|var ' + name + ' = )');
+    const i = src.findIndex(l => re.test(l));
+    if (i < 0) throw new Error('app.js has no ' + name);
+    if (/;\s*(\/\/.*)?$/.test(src[i]) && !/[{[]\s*$/.test(src[i])) return src[i];
+    let j = i + 1;
+    while (j < src.length && !/^  [}\]];?\s*$/.test(src[j])) j++;
+    return src.slice(i, j + 1).join('\n');
+  };
+  const box = {};
+  vm.runInNewContext(QUIZ_PARTS.map(grab).join('\n')
+    + '\nthis.Q = { parseQuiz: parseQuiz, quizMarks: quizMarks, norm: norm, ansOf: ansOf, SHORTHAND: SHORTHAND };', box);
+  WEBQ = box.Q;
+  return WEBQ;
+}
+
+/* The answers, kept the way the page keeps them: by passage title, with the
+   time each set was last changed, so the newer of two copies wins. */
+const ANS_FILE = path.join(os.homedir(), '.engrowdict-answers.json');
+function ansStore() {
+  const j = readJson(ANS_FILE, {});
+  return { a: j.a || {}, at: j.at || {} };
+}
+function saveAns(st) {
+  try { fs.writeFileSync(ANS_FILE, JSON.stringify(st)); } catch (err) { /* this run only */ }
+}
+const quizKeyOf = r => 't:' + webQuiz().norm(r.title);
+function answerOf(r, n) { return (ansStore().a[quizKeyOf(r)] || {})[n] || ''; }
+function keepAnswer(r, n, v) {
+  const st = ansStore(), key = quizKeyOf(r);
+  const mine = st.a[key] || (st.a[key] = {});
+  if (v) mine[n] = v; else delete mine[n];
+  if (!Object.keys(mine).length) delete st.a[key];
+  st.at[key] = Date.now();
+  saveAns(st);
+}
+/* What the sheet holds that is newer than what is here. */
+function takeAnswers(there) {
+  const st = ansStore();
+  let got = 0;
+  Object.keys(there || {}).forEach(title => {
+    const key = 't:' + webQuiz().norm(title), one = there[title] || {};
+    const when = Number(one.at) || 0;
+    if (when <= (st.at[key] || 0)) return;
+    const a = one.a && typeof one.a === 'object' ? one.a : {};
+    if (Object.keys(a).length) st.a[key] = a; else delete st.a[key];
+    st.at[key] = when;
+    got++;
+  });
+  if (got) saveAns(st);
+  return got;
+}
+/* This passage's answers, up to the sheet: what ⇡ does on the page. */
+function sendAnswers(r) {
+  const st = ansStore(), key = quizKeyOf(r);
+  if (!st.at[key]) return Promise.resolve({ none: true });
+  return callSheet({ action: 'answers', passage: r.title, answers: st.a[key] || {}, at: st.at[key] });
+}
+
+/* The questions, as lines of text a pane wide. Every blank is a box with its
+   number, [7 ____] or [7 answer]; `on` is the one chosen. Returns the lines,
+   and which line each question is on. */
+function quizLines(set, r, width, on) {
+  const out = [], where = {};
+  const SP = '\u0002';                        // a space inside a box, so wrap keeps it whole
+  const boxOf = sl => '[' + sl.n + SP + (answerOf(r, sl.n) || '____').replace(/\s/g, SP) + ']';
+  const partsText = parts => (parts || []).map(x => (typeof x === 'string' ? x : boxOf(x))).join('');
+  const paint1 = line => line.replace(/\[(\d+)\u0002([^\]]*)\]/g, (m0, n, v) => {
+    const t = '[' + n + ' ' + v.replace(/\u0002/g, ' ') + ']';
+    const done = v !== '____';
+    return Number(n) === on ? C.inverse(t) : done ? C.green(t) : C.yellow(t);
+  });
+  const put = (text, indent, style) => {
+    const lead = ' '.repeat(indent || 0);
+    wrap(text, Math.max(10, width - lead.length)).forEach(l => {
+      const nums = [...l.matchAll(/\[(\d+)\u0002/g)].map(m => Number(m[1]));
+      nums.forEach(n => { if (!(n in where)) where[n] = out.length; });
+      out.push(lead + (style ? style(paint1(l)) : paint1(l)));
+    });
+  };
+  set.tasks.forEach((t, ti) => {
+    if (ti) out.push('');
+    const first = t.slots[0] && t.slots[0].n, last = t.slots.length && t.slots[t.slots.length - 1].n;
+    out.push(C.bold('Questions ' + (first === last ? first : first + '–' + last)));
+    if (t.tell) put(t.tell, 0, C.dim);
+    if (t.bank.length) {
+      if (t.bank.every(b => !b.text)) put('Choose from: ' + t.bank.map(b => b.letter).join(' '), 0, C.cyan);
+      else t.bank.forEach(b => put(b.letter + '  ' + b.text, 2, C.cyan));
+    }
+    out.push('');
+    t.rows.forEach(row => {
+      if (row.kind === 'h') put(row.parts.join(''), 0, C.bold);
+      else if (row.kind === 'img') put('[a figure — open this set on the page to see it' + (row.cap ? ': ' + row.cap : '') + ']', 0, C.dim);
+      else if (row.kind === 'tr') put(row.cells.map(partsText).join('  │  '), 0);
+      else if (row.kind === 'q') {
+        put((row.slot ? boxOf(row.slot) + ' ' : '') + partsText(row.parts), 0);
+        (row.opts || []).forEach((o, i) => put(String.fromCharCode(65 + i) + '. ' + o, 5, C.dim));
+      } else if (row.kind === 'many') {
+        if (row.parts && row.parts.join('').trim()) put(row.parts.join(''), 0);
+        (row.opts || []).forEach((o, i) => put(String.fromCharCode(65 + i) + '. ' + o, 3, C.dim));
+        put(row.slots.map(boxOf).join(' '), 0);
+      } else {
+        put((row.kind === 'li' ? '• ' : '') + partsText(row.parts), row.kind === 'li' ? 1 : 0);
+      }
+    });
+  });
+  return { lines: out, where };
+}
+
+/* What a typed answer means, given what the question chooses from: a letter
+   from its set, or T / F / NG for TRUE / FALSE / NOT GIVEN. Null if it is
+   none of them. */
+function pickValue(slot, typed) {
+  const v = String(typed || '').trim();
+  if (!v || !slot.pick || !slot.pick.length) return v;
+  const up = v.toUpperCase();
+  const hit = slot.pick.find(o => o.toUpperCase() === up)
+    || slot.pick.find(o => o === webQuiz().SHORTHAND[up]);
+  return hit || null;
+}
+
 /* ---- Sync, as ↻ on the page does it ----------------------------------------
 
    The sheet reads itself and publishes data.json to GitHub; the new copy is
@@ -149,11 +283,14 @@ async function syncAll(say) {
   }
   try { fs.writeFileSync(DATA_CACHE, JSON.stringify(fresh)); } catch (err) { /* kept for this run only */ }
   DATA = fresh;
-  say('Asking the sheet for its books…');
+  say('Asking the sheet for its books and the answers…');
   const books = await refreshSheetShelf().catch(() => null);
+  const answers = await callSheet({ action: 'getanswers' })
+    .then(res => takeAnswers(res.answers || {}), () => 0);
   return fresh.entries.length.toLocaleString('en-US') + ' entries, '
     + (fresh.readings || []).length + ' passages ' + how
-    + (books ? ' · ' + books.length + ' book(s) in the sheet' : '');
+    + (books ? ' · ' + books.length + ' book(s) in the sheet' : '')
+    + (answers ? ' · answers to ' + answers + ' passage(s) brought down' : '');
 }
 
 function fetchSheetBook(slug) {
@@ -240,7 +377,16 @@ const C = {
   cyan: esc('36'), green: esc('32'), yellow: esc('33'), red: esc('31'),
 };
 
+/* Asked of the console each time rather than remembered: a window resized
+   while nothing was being typed did not always say so, and the page went on
+   being drawn at the old width, its ends cut off. */
 function size() {
+  try {
+    if (process.stdout.getWindowSize) {
+      const [c, r] = process.stdout.getWindowSize();
+      if (c > 0 && r > 0) return { cols: c, rows: r };
+    }
+  } catch (err) { /* not a console */ }
   return { cols: process.stdout.columns || 80, rows: process.stdout.rows || 24 };
 }
 
@@ -391,8 +537,8 @@ function keyName(buf) {
 }
 
 /* A line typed at the foot of the screen: the word to look up. */
-function ask(prompt, done) {
-  let typed = '';
+function ask(prompt, done, start) {
+  let typed = start || '';
   const { rows } = size();
   const draw = () => process.stdout.write('\x1b[' + rows + ';1H\x1b[2K' + C.yellow(prompt) + typed);
   draw();
@@ -466,11 +612,18 @@ function keepPlace(id, line) {
 function readerScreen(doc) {
   // doc: { id, title, meta, paras, prev(), next() }
   let lines = [], at = 0, width = 0, popup = null;
+  /* The questions: beside the passage in a window wide enough for both, in
+     its place in one that is not, Tab going from one to the other. */
+  let quiz = null;                // { set, on, top, focus, msg }
+  const split = () => !!quiz && size().cols >= 110;
+  const showText = () => !quiz || split() || quiz.focus === 'text';
+  const textCols = () => (split() ? Math.floor(size().cols * 0.55) - 2 : size().cols);
   function layout() {
-    const { cols } = size();
+    const cols = textCols();
     /* The whole window by default; w narrows it to a column a line of which
        the eye can follow back, and the choice is kept for next time. */
-    width = readPlaces()['@narrow'] ? Math.min(cols - 4, 88) : Math.max(20, cols - 4);
+    width = split() ? Math.max(20, cols - 2)
+      : readPlaces()['@narrow'] ? Math.min(cols - 4, 88) : Math.max(20, cols - 4);
     lines = ['', C.bold(doc.title), C.dim(doc.meta), ''];
     from = [null, null, null, null];
     doc.paras.forEach((p, k) => {
@@ -505,10 +658,108 @@ function readerScreen(doc) {
     popup = card.lines;
     s.draw();
   };
+  const r0 = doc.reading;
+  const openQuiz = () => {
+    if (!r0 || !r0.quiz) return false;
+    let set;
+    try { set = webQuiz().parseQuiz(r0.quiz, webQuiz().quizMarks(r0)); }
+    catch (err) { quiz = null; popup = [C.red('The questions could not be read: ' + err.message)]; return true; }
+    if (!set.slots.length) return false;
+    const st = ansStore().a[quizKeyOf(r0)] || {};
+    const firstOpen = set.slots.find(x => !st[x.n]) || set.slots[0];
+    quiz = { set, on: firstOpen.n, top: 0, focus: 'quiz', msg: '' };
+    return true;
+  };
+  const slotOf = n => quiz.set.slots.find(x => x.n === n);
+  const answerQ = (sl, typed) => {
+    const v = pickValue(sl, typed);
+    if (v === null) { quiz.msg = C.red('  ' + sl.n + ': choose from ' + sl.pick.join(' / ')); return false; }
+    keepAnswer(r0, sl.n, v);
+    quiz.msg = '';
+    return true;
+  };
+  const nextQ = d => {
+    const ns = quiz.set.slots.map(x => x.n), i = ns.indexOf(quiz.on);
+    quiz.on = ns[Math.max(0, Math.min(ns.length - 1, i + d))];
+  };
+  const typeQ = start => {
+    const sl = slotOf(quiz.on);
+    const hint = sl.pick && sl.pick.length
+      ? ' (' + (sl.pick.length > 3 && sl.pick.every(o => o.length === 1)
+        ? sl.pick[0] + '–' + sl.pick[sl.pick.length - 1] : sl.pick.join(' / ')) + ')' : '';
+    ask(sl.n + hint + ': ', v => {
+      if (v !== '' && answerQ(sl, v)) nextQ(1);
+      s.draw();
+    }, start === undefined ? answerOf(r0, sl.n) : start);
+  };
+  /* Keys while the questions have the focus. A letter is an answer where the
+     question chooses from letters — t, f and n for TRUE, FALSE, NOT GIVEN
+     too — and starts one being typed where it does not. */
+  const quizKeyDown = k => {
+    const sl = slotOf(quiz.on);
+    if (k === 'down' || k === 'j' && !(sl.pick || []).includes('J')) nextQ(1);
+    else if (k === 'up' || k === 'k' && !(sl.pick || []).includes('K')) nextQ(-1);
+    else if (k === 'pgdn' || k === 'space') nextQ(5);
+    else if (k === 'pgup') nextQ(-5);
+    else if (k === 'enter') { typeQ(); return; }
+    else if (k === 'backspace' || k === '\x1b[3~') keepAnswer(r0, sl.n, '');
+    else if (k === '>') {
+      quiz.msg = C.dim('  sending the answers to the sheet…');
+      s.draw();
+      sendAnswers(r0).then(res => {
+        quiz.msg = res.none ? C.dim('  no answers here to send yet')
+          : res.stale ? C.yellow('  the sheet has newer answers from another device — Sync (s on the first screen) brings them down')
+          : C.green('  answers sent to the sheet');
+      }, err => {
+        quiz.msg = C.red('  not sent: ' + (/unknown request/i.test(err.message)
+          ? 'the sheet\'s Apps Script is older than this — update it' : err.message));
+      }).then(() => { if (top() === s) s.draw(); });
+      return;
+    } else if (k.length === 1 && /[A-Za-z0-9]/.test(k)) {
+      if (sl.pick && sl.pick.length) {
+        /* TRUE / FALSE / NOT GIVEN on one key each: t f n, or y n g where
+           the choice is YES / NO / NOT GIVEN and n is taken by NO. */
+        let v = k;
+        if (sl.pick.includes('NOT GIVEN')) {
+          v = { t: 'TRUE', f: 'FALSE', y: 'YES', g: 'NOT GIVEN',
+                n: sl.pick.includes('NO') ? 'NO' : 'NOT GIVEN' }[k.toLowerCase()] || k;
+        }
+        if (answerQ(sl, v)) nextQ(1);
+      } else { typeQ(k); return; }
+    }
+    s.draw();
+  };
+  const quizView = (w, room) => {
+    const { lines: ql, where } = quizLines(quiz.set, r0, w, quiz.focus === 'quiz' ? quiz.on : -1);
+    const line = where[quiz.on] || 0;
+    if (line < quiz.top + 1) quiz.top = Math.max(0, line - 2);
+    if (line > quiz.top + room - 3) quiz.top = line - room + 4;
+    quiz.top = Math.max(0, Math.min(quiz.top, Math.max(0, ql.length - room)));
+    quiz.lineAt = y => {                    // the question a row of the pane shows
+      const i = quiz.top + y;
+      return Object.keys(where).map(Number).filter(n => where[n] === i)[0];
+    };
+    const done = quiz.set.slots.filter(x => answerOf(r0, x.n)).length;
+    const head = C.bold(r0.title) + C.dim('  ' + done + ' of ' + quiz.set.slots.length + ' answered');
+    return [head].concat(ql.slice(quiz.top, quiz.top + room - 1));
+  };
   const s = {
     ownsSlash: true,
-    closeCard() { if (!popup) return false; popup = null; card = null; s.draw(); return true; },
+    closeCard() {
+      if (popup) { popup = null; card = null; s.draw(); return true; }
+      // Esc on the questions puts them away; the passage stays where it was
+      if (quiz && quiz.focus === 'quiz') { quiz = null; s.draw(); return true; }
+      return false;
+    },
     click(x, y) {
+      if (quiz && (split() ? x > textCols() : !showText()) && y - 1 < shownRoom) {
+        const n = quiz.lineAt && quiz.lineAt(y - 2);
+        quiz.focus = 'quiz';
+        if (n) { quiz.on = n; s.draw(); const sl = slotOf(n); if (!(sl.pick && sl.pick.length)) typeQ(); }
+        else s.draw();
+        return;
+      }
+      if (quiz && split()) quiz.focus = 'text';
       const r = y - 1;
       const col = x - 1 - shownPad;
       const word = r < shownRoom ? wordAt(lines[at + r] || '', col) : '';
@@ -528,6 +779,7 @@ function readerScreen(doc) {
        where it was pressed is a click. */
     press(x, y) {
       if (y - 1 >= shownRoom) return;           // on the card: nothing to choose there
+      if (quiz && (split() ? x > textCols() : !showText())) return;   // the questions: a click
       const a = spot(x, y);
       sel = { a, b: a, moved: false };
     },
@@ -549,12 +801,12 @@ function readerScreen(doc) {
       layout();
       if (card) popup = card.lines;
       const { rows, cols } = size();
-      const room = rows - 1 - (popup ? popup.length + 1 : 0);
+      const room = rows - 1 - (popup ? popup.length + 1 : 0) - (quiz && quiz.msg ? 1 : 0);
       at = Math.max(0, Math.min(at, Math.max(0, lines.length - room)));
-      const pad = ' '.repeat(Math.max(0, Math.floor((cols - width) / 2)));
+      const pad = ' '.repeat(split() ? 1 : Math.max(0, Math.floor((cols - width) / 2)));
       shownPad = pad.length;
       shownRoom = room;
-      const view = lines.slice(at, at + room).map((l, i) => {
+      let view = lines.slice(at, at + room).map((l, i) => {
         if (!sel || !sel.moved) return pad + l;
         const [p, q] = order(sel.a, sel.b);
         const r = at + i;
@@ -563,18 +815,41 @@ function readerScreen(doc) {
         const a = r === p.r ? p.c : 0, b = r === q.r ? q.c + 1 : t.length;
         return pad + t.slice(0, a) + C.inverse(t.slice(a, b)) + t.slice(b);
       });
+      if (quiz) {
+        const tc = textCols();
+        const qw = split() ? cols - tc - 3 : Math.min(cols - 4, 100);
+        const qv = quizView(qw, room);
+        if (split()) {
+          const bar = quiz.focus === 'quiz' ? C.cyan('│') : C.dim('│');
+          view = Array.from({ length: room }, (_, i) => {
+            const left = view[i] || '';
+            const gap = Math.max(0, tc - plain(left).length);
+            return left + ' '.repeat(gap) + ' ' + bar + ' ' + (qv[i] || '');
+          });
+        } else if (quiz.focus === 'quiz') {
+          const qpad = ' '.repeat(Math.max(0, Math.floor((cols - qw) / 2)));
+          view = qv.map(l => qpad + l);
+        }
+        if (quiz.msg) { while (view.length < room) view.push(''); view.push(quiz.msg); }
+      }
       if (popup) {
         while (view.length < room) view.push('');
         view.push(C.dim('─'.repeat(Math.min(cols, width + pad.length * 2))));
         popup.forEach(l => view.push(pad + l));
       }
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
-      paint(view, pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · w width · / look up · q back');
+      paint(view, quiz && quiz.focus === 'quiz'
+        ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc close'
+        : pct + '% · click a word, drag over a sentence · Space/b page · n/p chapter · w width · '
+          + (quiz ? 'Tab questions · ' : r0 && r0.quiz ? 'a questions · ' : '') + '/ look up · q back');
       keepPlace(doc.id, at);
     },
     key(k) {
       const room = size().rows - 2;
       if (popup && k === 'enter') { s.closeCard(); return; }
+      if (k === '\t' && quiz) { quiz.focus = quiz.focus === 'quiz' ? 'text' : 'quiz'; s.draw(); return; }
+      if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);
+      if (k === 'a' && !quiz) { if (openQuiz()) s.draw(); return; }
       if (popup && k === 't' && clicked) {
         const sentence = sentenceAround(doc.paras[clicked.p], clicked.n);
         clicked = null;
@@ -653,7 +928,8 @@ function passageDoc(list, i) {
   return {
     id: 'r:' + r.title,
     title: r.title,
-    meta: 'Passage ' + (r.index || i + 1),
+    meta: 'Passage ' + (r.index || i + 1) + (r.quiz ? ' · a for the questions' : ''),
+    reading: r,
     paras: (r.paras || []).map(p => (p.mark ? p.mark + '  ' : '') + (p.text || p)),
     prev: () => (i > 0 ? passageDoc(list, i - 1) : null),
     next: () => (i < list.length - 1 ? passageDoc(list, i + 1) : null),
@@ -680,7 +956,8 @@ function home() {
         });
       })) },
     { label: 'Passages', note: readings.length + ' to read', open: () => go(listScreen('Passages',
-      readings.map(r => ({ label: r.title })), (_, i) => go(readerScreen(passageDoc(readings, i))))) },
+      readings.map(r => ({ label: r.title, note: r.quiz ? 'questions' : '' })),
+      (_, i) => go(readerScreen(passageDoc(readings, i))))) },
     { label: 'Dictionary', note: data().entries.length.toLocaleString('en-US') + ' entries',
       open: () => go(dictScreen()) },
     { label: 'Sync', note: sheetConf().webApp ? 'as ↻ on the page (s)' : 'not connected — engrow --sheet <link> <key>',
@@ -798,5 +1075,6 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { readerScreen, norm, wrap, justify, wordAt, baseForms, notebookFor, sentenceAround, joinLines, lookup, shelf,
+module.exports = { readerScreen, passageDoc, webQuiz, quizLines, pickValue, takeAnswers, answerOf, sendAnswers,
+  keepAnswer, norm, wrap, justify, wordAt, baseForms, notebookFor, sentenceAround, joinLines, lookup, shelf,
   bookText, chapterDoc, fetchSheetBook };

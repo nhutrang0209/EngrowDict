@@ -72,6 +72,41 @@ ok('the sentence a word stands in, for t',
      /\n\s+In a hole in the ground there lived a hobbit\.\n/.test(sentence));
 }
 
+/* The questions on a passage, read by the page's own code so they are
+   numbered as the page numbers them, and answered from the keyboard. */
+{
+  const write = process.stdout.write, cols = process.stdout.columns, rows = process.stdout.rows;
+  let out = '';
+  const later = [], ok2 = (...a) => later.push(a);
+  process.stdout.write = t => { out = t; return true; };
+  process.stdout.columns = 150; process.stdout.rows = 34;
+  const reading = { title: 'A Test Passage', index: '1',
+    paras: [{ text: 'Some words to read.' }],
+    quiz: ['! Choose the correct letter, A, B or C.', '? choice 5',
+           'What is it about?', '- one thing', '- another', '- a third',
+           '', '! Do the following statements agree with the information given?', '? tfng',
+           'It is about one thing. = ', 'It is short. = ', 'It is long. = ',
+           '', '? summary', 'The passage is ___{} and ___{}.'].join('\n') };
+  const set = cli.webQuiz().parseQuiz(reading.quiz, []);
+  ok2('a set is numbered the way the page numbers it',
+     set.slots.map(x => x.n).join(',') === '5,6,7,8,9,10', set.slots.map(x => x.n).join(','));
+  const page = cli.readerScreen(cli.passageDoc([reading], 0));
+  page.draw();
+  ok2('  a passage with questions says so', /a for the questions/.test(out));
+  page.key('a');
+  ok2('  a opens them beside the passage', /│ .*A Test Passage\s+0 of 6 answered/.test(out)
+     && /\[5 ____\] What is it about\?/.test(out), out.split('\n').slice(0, 6).join(' / '));
+  page.key('b'); page.key('t'); page.key('n'); page.key('f');
+  const kept = cli.answerOf(reading, 5) + '|' + cli.answerOf(reading, 6) + '|'
+    + cli.answerOf(reading, 7) + '|' + cli.answerOf(reading, 8);
+  ok2('  a letter answers, and t n f are TRUE, NOT GIVEN, FALSE', kept === 'B|TRUE|NOT GIVEN|FALSE', kept);
+  ok2('  the answers show in their boxes', /\[5 B\]/.test(out) && /\[7 NOT GIVEN\]/.test(out));
+  page.key('x');                          // a typed blank: the letter starts the answer
+  ok2('  on a blank to be typed in, a letter starts the answer', /9: x$/.test(out), out.slice(-20));
+  process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
+  later.forEach(a => ok(...a));
+}
+
 const doc = cli.chapterDoc(books[0], full, 1);
 ok('a chapter knows its neighbours', !!doc.next() && !!doc.prev());
 ok('  and the first has none before it', !cli.chapterDoc(books[0], full, 0).prev());
@@ -150,6 +185,21 @@ ok('`node cli.js <word>` prints the entry and exits', /aardvark/.test(out) && /l
     "console.log(require(process.argv[1]).lookup('" + kept.entries[0].word.replace(/'/g, '') + "').length > 0)",
     path.join(__dirname, '..', 'cli.js')], { env, encoding: 'utf8' }, (err, out) => yes((out || '').trim())));
   ok('  which the next run looks words up in', counted === 'true', counted);
+
+  /* Answers: another device's come down with --sync, and this one's go up. */
+  sandbox.__doPost({ postData: { contents: JSON.stringify({ key: 'k', action: 'answers',
+    passage: 'A Test Passage', answers: { 5: 'C' }, at: Date.now() }) } });
+  await run(['--sync']);
+  const ans = JSON.parse(fs.readFileSync(path.join(home, '.engrowdict-answers.json'), 'utf8'));
+  ok('--sync brings down the answers given on another device',
+     ans.a['t:a test passage'] && ans.a['t:a test passage'][5] === 'C', JSON.stringify(ans.a));
+  const sent = await new Promise(yes => require('child_process').execFile(process.execPath, ['-e',
+    "const c=require(process.argv[1]);const r={title:'A Test Passage'};c.keepAnswer(r,6,'TRUE');" +
+    "c.sendAnswers(r).then(x=>console.log(JSON.stringify(x)),e=>console.log('ERR '+e.message))",
+    path.join(__dirname, '..', 'cli.js')], { env, encoding: 'utf8' }, (err, out) => yes((out || '').trim())));
+  const there = sandbox.__doPost({ postData: { contents: JSON.stringify({ key: 'k', action: 'getanswers' }) } });
+  ok('  and > sends this one\'s up', /"ok":true/.test(sent)
+     && JSON.parse(there).answers['A Test Passage'].a[6] === 'TRUE', sent + ' ' + there);
 
   server.close();
   done();

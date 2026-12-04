@@ -585,7 +585,7 @@ instead.
 `cli.js` reads what the repo holds — `docs/books/` and `docs/data.json` — and
 what the last Sync brought down, kept in `~/.engrowdict-data.json`; whichever
 the sheet wrote later wins, so neither `git pull` nor Sync has to be the one
-done. Sync is also `s` on the first screen. No dependencies. A book
+done. Sync is also `s` on the first screen, and brings down the answers given on other devices; they are kept in `~/.engrowdict-answers.json`, under the same keys the page uses. No dependencies. A book
 read out of a PDF comes a printed line at a time; the terminal joins a line
 that does not end a sentence onto the next one that starts in lower case, so
 it reads in paragraphs, set flush on both edges.
@@ -604,6 +604,8 @@ copy is Shift + drag.
 | drag over text | a phrase or a sentence, translated by Google on the card |
 | `t` on a word's card | the whole sentence the word stands in, translated |
 | wheel | scroll |
+| `a` on a passage | its questions, beside the passage in a wide window (`Tab` between the two, `Esc` puts them away) |
+| in the questions | `↑` `↓` move; a letter answers (`t` `f` `n` for TRUE / FALSE / NOT GIVEN, `y` `n` `g` for YES / NO / NOT GIVEN); `Enter` types an answer; `Backspace` clears; `>` sends the answers to the sheet |
 | `/` | look a word up; the card opens under the page, `Esc` closes it |
 | `q` `Esc` | back |
 
