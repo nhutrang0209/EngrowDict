@@ -118,7 +118,40 @@ ok('the sentence a word stands in, for t',
   const picked = out;
   kb.key('down'); kb.key('v'); kb.key('right'); kb.key('right'); kb.key('enter');
   const stretch = out;
+  /* The reader's own marks: H highlights the word picked (or the stretch
+     chosen), H on it again takes it off, m leaves the mark, ' comes back to
+     it. Kept as characters of the paragraph, so they outlast the width. */
+  const para = 'In a hole in the ground there lived a hobbit. Not a nasty, dirty, wet hole, filled with the '
+    + 'ends of worms and an oozy smell, nor yet a dry, bare, sandy hole.';
+  const marksFile = path.join(scratchHome, '.engrowdict-marks.json');
+  const kept = () => JSON.parse(fs0.readFileSync(marksFile, 'utf8'));
+  const hl = cli.readerScreen({ id: 'test:hl', title: 'T', meta: 'm', prev: () => null, next: () => null, paras: [para] });
+  hl.draw();
+  hl.key('enter'); hl.key('right'); hl.key('right'); hl.key('H');
+  const oneWord = kept().hl['test:hl'];
+  hl.key('H');
+  const offAgain = kept().hl['test:hl'];
+  hl.key('v'); hl.key('right'); hl.key('right'); hl.key('H');
+  const aStretch = kept().hl['test:hl'];
+  hl.key('m');
+  const marked = kept().mark['test:hl'];
+  hl.key('esc');
+  for (let i = 0; i < 30; i++) hl.key('down');
+  hl.key("'");
+  const backAt = out;
+  hl.key('w');                                   // the other width: the same words
+  const hl2 = cli.readerScreen({ id: 'test:hl', title: 'T', meta: 'm', prev: () => null, next: () => null, paras: [para] });
+  hl2.draw();
+  const reopened = out;
+  hl.key('w');
   process.stdout.write = write; process.stdout.columns = cols; process.stdout.rows = rows;
+  const span = r => r && r[0] && para.slice(r[0].from, r[0].to);
+  ok('H highlights the word picked, kept as characters of its paragraph', span(oneWord) === 'hole', JSON.stringify(oneWord));
+  ok('  and H on it again takes it off', offAgain === undefined, JSON.stringify(offAgain));
+  ok('  v and the arrows, then H, highlight a stretch', span(aStretch) === 'hole in the', JSON.stringify(aStretch));
+  ok('m leaves the mark at the word picked', marked && para.slice(marked.at).startsWith('the ground'), JSON.stringify(marked));
+  ok("  ' comes back to it, ▸ beside its line", /▸ *In a hole/.test(backAt) || /▸/.test(backAt), backAt.split('\n').slice(0, 6).join(' / '));
+  ok('  and both are there when the page is opened again', /▸/.test(reopened));
   global.fetch = realFetch;
   ok('without a mouse: Enter picks a word, the arrows move it, Enter looks it up',
      /\n  hole  — not in the notebook/.test(picked), picked.split('\n').slice(-4).join(' / '));

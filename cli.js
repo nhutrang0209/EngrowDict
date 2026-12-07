@@ -639,6 +639,42 @@ function keepPlace(id, line) {
   try { fs.writeFileSync(PLACE_FILE, JSON.stringify(all)); } catch (err) { /* read-only home */ }
 }
 
+/* The reader's own marks on what they read, as the page keeps them: one mark
+   a passage or chapter, where you stopped, {p, at}; and highlights, as many as
+   it deserves, {p, from, to}. A paragraph and characters into it, so they stay
+   on the same words at any width. */
+const MARK_FILE = path.join(os.homedir(), '.engrowdict-marks.json');
+function readMarks() {
+  const m = readJson(MARK_FILE, {});
+  return { mark: m.mark || {}, hl: m.hl || {} };
+}
+function writeMarks(m) {
+  try { fs.writeFileSync(MARK_FILE, JSON.stringify(m)); } catch (err) { /* read-only home */ }
+}
+function markOf(id) { return readMarks().mark[id] || null; }
+function keepMark(id, at) {
+  const m = readMarks();
+  if (at) m.mark[id] = at; else delete m.mark[id];
+  writeMarks(m);
+}
+function hilitesOf(id) { return readMarks().hl[id] || []; }
+/* Sorted, and anything that touches or overlaps made one, so a stretch
+   highlighted twice is one highlight and the word after one grows it. */
+function packRanges(list) {
+  const out = [];
+  list.slice().sort((a, b) => a.p - b.p || a.from - b.from).forEach(r => {
+    const last = out[out.length - 1];
+    if (last && last.p === r.p && r.from <= last.to + 1) last.to = Math.max(last.to, r.to);
+    else out.push({ p: r.p, from: r.from, to: r.to });
+  });
+  return out;
+}
+function keepHilites(id, list) {
+  const m = readMarks();
+  if (list.length) m.hl[id] = packRanges(list); else delete m.hl[id];
+  writeMarks(m);
+}
+
 /* A chapter or a passage, a screen at a time. */
 function readerScreen(doc) {
   // doc: { id, title, meta, paras, prev(), next() }
@@ -684,6 +720,106 @@ function readerScreen(doc) {
     }
     return out.join(' ').replace(/\s+/g, ' ').trim();
   };
+  /* ---- the mark and the highlights: a place on the screen as a paragraph and
+     a character of it, and back. The words of a line are the paragraph's words
+     from `before` on, whatever spaces justifying put between them. */
+  let hls = hilitesOf(doc.id), mark = markOf(doc.id), note = '';
+  let lastSpot = null, dragged = null;      // what the open card was opened on
+  const paraWords = [];
+  const wordsOfPara = p => paraWords[p] || (paraWords[p] = [...String(doc.paras[p]).matchAll(/\S+/g)]
+    .map(m => ({ s: m.index, e: m.index + m[0].length })));
+  const tokens = r => [...plain(lines[r] || '').matchAll(/\S+/g)].map(m => ({ a: m.index, b: m.index + m[0].length }));
+  const charAt = (r, c) => {
+    const f = from[r];
+    if (!f) return null;
+    const ts = tokens(r);
+    if (!ts.length) return null;
+    let k = ts.findIndex(t => c >= t.a && c < t.b);
+    if (k < 0) { k = ts.filter(t => t.a <= c).length - 1; if (k < 0) k = 0; else c = ts[k].b - 1; }
+    const w = wordsOfPara(f.p)[f.before + k];
+    if (!w) return null;
+    return { p: f.p, ch: w.s + Math.min(Math.max(0, c - ts[k].a), w.e - w.s - 1) };
+  };
+  /* Two places on the screen as the highlights they make, one a paragraph. */
+  const rangesBetween = (a, b) => {
+    const [p, q] = order(a, b);
+    const by = {};
+    for (let r = p.r; r <= q.r; r++) {
+      if (!from[r]) continue;
+      const len = plain(lines[r]).length;
+      const x = charAt(r, r === p.r ? p.c : 0), y = charAt(r, r === q.r ? q.c : len - 1);
+      if (!x || !y) continue;
+      const g = by[x.p] || (by[x.p] = { p: x.p, from: x.ch, to: y.ch + 1 });
+      g.from = Math.min(g.from, x.ch); g.to = Math.max(g.to, y.ch + 1);
+    }
+    return Object.values(by).filter(g => g.to > g.from);
+  };
+  const hlAt = pt => pt && hls.find(h => h.p === pt.p && pt.ch >= h.from && pt.ch < h.to);
+  const saveHls = () => { hls = packRanges(hls); keepHilites(doc.id, hls); };
+  /* H on a word: a highlight there comes off, whole; otherwise the word, or the
+     stretch chosen, goes on. */
+  const highlight = (a, b, word) => {
+    const was = word ? hlAt(charAt(a.r, a.c)) : null;
+    if (was) { hls = hls.filter(h => h !== was); note = 'Highlight taken off.'; }
+    else {
+      const add = rangesBetween(a, b);
+      if (!add.length) return;
+      hls = hls.concat(add);
+      note = 'Highlighted. H on it again takes it off.';
+    }
+    saveHls();
+  };
+  const wordSpan = (r, c) => {
+    const t = tokens(r).find(t => c >= t.a && c < t.b);
+    return t ? [{ r, c: t.a }, { r, c: t.b - 1 }] : [{ r, c }, { r, c }];
+  };
+  /* For drawing: which columns of a line are washed, and where the mark sits. */
+  const washOf = r => {
+    const f = from[r];
+    const cols = new Set();
+    if (!f) return cols;
+    const mine = hls.filter(h => h.p === f.p);
+    if (!mine.length) return cols;
+    const ws = wordsOfPara(f.p), ts = tokens(r);
+    const lit = ch => mine.some(h => ch >= h.from && ch < h.to);
+    ts.forEach((t, k) => {
+      const w = ws[f.before + k];
+      if (!w) return;
+      for (let c = t.a; c < t.b; c++) if (lit(w.s + c - t.a)) cols.add(c);
+      const nt = ts[k + 1], nw = ws[f.before + k + 1];
+      if (nt && nw && lit(w.e) && lit(nw.s - 1)) for (let c = t.b; c < nt.a; c++) cols.add(c);
+    });
+    return cols;
+  };
+  const markOn = r => {
+    const f = from[r];
+    if (!mark || !f || f.p !== mark.p) return null;
+    const ws = wordsOfPara(f.p);
+    const ts = tokens(r);
+    const k = ts.findIndex((t, i) => { const w = ws[f.before + i]; return w && mark.at >= w.s && mark.at < w.e + 1; });
+    return k < 0 ? null : ts[k];
+  };
+  const markRow = () => {
+    if (!mark) return -1;
+    for (let r = 0; r < lines.length; r++) if (markOn(r)) return r;
+    return -1;
+  };
+  /* m: the mark where you stopped, at the word chosen or the top of the
+     screen; m on the mark takes it off. */
+  const placeMark = () => {
+    let r, c;
+    if (cur) { r = cur.r; c = (curWord() || { a: cur.c }).a; }
+    else { r = textRows().find(x => x >= at); c = 0; if (r === undefined) return; }
+    const pt = charAt(r, c);
+    if (!pt) return;
+    const t = markOn(r);
+    if (t && c >= t.a && c < t.b) { mark = null; keepMark(doc.id, null); note = 'Mark taken off.'; return; }
+    mark = { p: pt.p, at: pt.ch };
+    keepMark(doc.id, mark);
+    note = 'Marked: you read to here. \' comes back to it, m on it takes it off.';
+  };
+  const ESC = codes => s => (tty ? '\x1b[' + codes + 'm' + s + '\x1b[0m' : s);
+  const WASH = ESC('30;43'), UNDER = ESC('4;36');
   const open = (word, typed) => {
     card = wordCard(word, width, typed, c => { if (card === c && top() === s) s.draw(); });
     popup = card.lines;
@@ -869,7 +1005,7 @@ function readerScreen(doc) {
     ownsSlash: true,
     search: () => search(),
     closeCard() {
-      if (popup) { popup = null; card = null; s.draw(); return true; }
+      if (popup) { popup = null; card = null; lastSpot = null; dragged = null; s.draw(); return true; }
       if (cur) { cur = null; anchor = null; s.draw(); return true; }
       // Esc puts the questions away before it leaves the passage, whichever
       // side has the keys; the passage stays where it was
@@ -889,7 +1025,9 @@ function readerScreen(doc) {
       const col = x - 1 - shownPad;
       const word = r < shownRoom ? wordAt(lines[at + r] || '', col) : '';
       clicked = null;
+      lastSpot = null; dragged = null;
       if (word) {
+        lastSpot = { r: at + r, c: col };
         const f = from[at + r];
         if (f) {
           // which word of the line it is, counting the ones before the column
@@ -920,6 +1058,8 @@ function readerScreen(doc) {
       if (!was.moved) return s.click(x, y);
       const text = between(was.a, was.b);
       clicked = null;
+      lastSpot = null;
+      dragged = text ? order(was.a, was.b) : null;
       if (text) open(text, false); else s.draw();
     },
     draw() {
@@ -936,14 +1076,33 @@ function readerScreen(doc) {
         : cur ? (anchor ? { a: anchor, b: cursorEnd() }
           : (w => ({ a: { r: cur.r, c: w ? w.a : cur.c }, b: { r: cur.r, c: w ? w.b : cur.c } }))(curWord()))
         : null;
+      const litP = lit && order(lit.a, lit.b);
       let view = lines.slice(at, at + room).map((l, i) => {
-        if (!lit) return pad + l;
-        const [p, q] = order(lit.a, lit.b);
         const r = at + i;
-        if (r < p.r || r > q.r) return pad + l;
+        const wash = washOf(r), mk = markOn(r);
+        let a = -1, b = -1;
+        if (litP && r >= litP[0].r && r <= litP[1].r) {
+          a = r === litP[0].r ? litP[0].c : 0;
+          b = r === litP[1].r ? litP[1].c + 1 : Infinity;
+        }
+        const margin = mk ? pad.slice(0, -1) + C.cyan('▸') : pad;
+        if (a < 0 && !wash.size && !mk) return pad + l;
+        // the line again, a run at a time: chosen, washed, marked, or plain
         const t = plain(l);
-        const a = r === p.r ? p.c : 0, b = r === q.r ? q.c + 1 : t.length;
-        return pad + t.slice(0, a) + C.inverse(t.slice(a, b)) + t.slice(b);
+        let out = '', run = '', was = null;
+        const style = c => (c >= a && c < b ? 'i' : '') + (wash.has(c) ? 'h' : '') + (mk && c >= mk.a && c < mk.b ? 'm' : '');
+        const flush = () => {
+          if (!run) return;
+          out += !was ? run : was.includes('i') ? C.inverse(run) : was.includes('h') ? WASH(run) : UNDER(run);
+          run = '';
+        };
+        for (let c = 0; c < t.length; c++) {
+          const st = style(c);
+          if (st !== was) { flush(); was = st; }
+          run += t[c];
+        }
+        flush();
+        return margin + out;
       });
       if (quiz) {
         const tc = textCols();
@@ -971,12 +1130,14 @@ function readerScreen(doc) {
       while (view.length < rows - 2) view.push('');
       view.push(C.inverse(C.dim(' / ')) + C.dim('  Look up a word, English or Vietnamese — press /'));
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
-      paint(view, quiz && quiz.focus === 'quiz'
+      paint(view, note ? note : quiz && quiz.focus === 'quiz'
         ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
-        : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · v lets go · Esc stops'
-          : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · v choose a stretch · Esc stops')
-        : pct + '% · / look up · Enter pick a word on the page · Space/b page · n/p chapter · '
+        : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · H highlights it · v lets go · Esc stops'
+          : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · H highlight · m mark here · v choose a stretch · Esc stops')
+        : (popup && (dragged || lastSpot) ? 'H highlights it · ' : '')
+          + pct + '% · / look up · Enter pick a word on the page · Space/b page · n/p chapter · m mark · \' to the mark · '
           + (quiz ? 'Tab questions · a or Esc closes them · ' : r0 && r0.quiz ? 'a questions · ' : '') + 'w width · q back');
+      note = '';
       keepPlace(doc.id, at);
     },
     key(k) {
@@ -986,6 +1147,12 @@ function readerScreen(doc) {
           popup = null; card = null; moveCursor(k); s.draw(); return;
         }
         if (k === 'enter') { lookAtCursor(); return; }
+        if (k === 'H') {
+          if (anchor) { highlight(anchor, cursorEnd()); anchor = null; }
+          else { const [a, b] = wordSpan(cur.r, (curWord() || { a: cur.c }).a); highlight(a, b, true); }
+          popup = null; card = null; s.draw(); return;
+        }
+        if (k === 'm') { placeMark(); s.draw(); return; }
         if (k === 'v') { anchor = anchor ? null : { r: cur.r, c: (curWord() || { a: cur.c }).a }; s.draw(); return; }
         if (k === 't' && !anchor) {
           lookAtCursor();
@@ -1001,6 +1168,21 @@ function readerScreen(doc) {
       if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);
       // a opens the questions and, from the passage, a again puts them away
       if (k === 'a') { if (quiz) { quiz = null; s.draw(); } else if (openQuiz()) s.draw(); return; }
+      if (k === 'H' && (!quiz || quiz.focus === 'text')) {
+        // the stretch dragged over, or the word clicked, that the card is open on
+        if (popup && dragged) highlight(dragged[0], dragged[1]);
+        else if (popup && lastSpot) { const [a, b] = wordSpan(lastSpot.r, lastSpot.c); highlight(a, b, true); }
+        else note = 'Choose something first: Enter picks a word (v and the arrows a stretch), then H highlights it.';
+        if (popup && (dragged || lastSpot)) { popup = null; card = null; lastSpot = null; dragged = null; }
+        s.draw(); return;
+      }
+      if (k === 'm' && !popup && (!quiz || quiz.focus === 'text')) { placeMark(); s.draw(); return; }
+      if (k === "'" && (!quiz || quiz.focus === 'text')) {
+        const r = markRow();
+        if (r < 0) note = 'No mark here yet: m leaves one at the top of the screen, or at the word picked.';
+        else at = Math.max(0, r - 2);
+        s.draw(); return;
+      }
       if (popup && k === 't' && clicked) {
         const sentence = sentenceAround(doc.paras[clicked.p], clicked.n);
         clicked = null;

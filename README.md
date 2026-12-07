@@ -608,6 +608,9 @@ copy is Shift + drag.
 | `a` on a passage | its questions, beside the passage in a wide window (`Tab` between the two, `Esc` puts them away) |
 | in the questions | `↑` `↓` move; a letter answers (`t` `f` `n` for TRUE / FALSE / NOT GIVEN, `y` `n` `g` for YES / NO / NOT GIVEN); `Enter` types an answer; `Backspace` clears; `>` sends the answers to the sheet |
 | `/` | the search box under the page, as on the site: what the letters so far find shows while you type, English or Vietnamese; `↑` `↓` (or the wheel) choose one of them, a click opens one; `Enter` opens the one chosen, or what you typed, as the whole entry (and Google's Vietnamese), `Esc` closes it |
+| `H` | highlight the word picked (`Enter`, arrows), the stretch chosen with `v`, or what a click or a drag opened the card on; `H` on a highlight takes it off |
+| `m` | leave the mark where you stopped, at the word picked or the top of the screen; `m` on it takes it off |
+| `'` | back to the mark (▸ beside its line) |
 | `q` `Esc` | back |
 
 Where you stopped in each chapter is kept in `~/.engrowdict-cli.json`.
