@@ -771,7 +771,10 @@
 
   function select(id, keepScroll) {
     if (aiPane && aiPane.id !== id) aiPane = null;   // another passage, another one
-    if (quizOpen && quizOpen !== id) quizOpen = null;
+    /* The questions are put away for another passage, not for a word: a word
+       looked up and opened in the dictionary is a step aside, and ← Back
+       should find them beside the passage still, as it finds the Vietnamese. */
+    if (quizOpen && quizOpen !== id && passageOrNothing(byId[id])) quizOpen = null;
     selectedId = id;
     if (onPassage() && !aiPane) restoreAiPane(byId[id]);
     /* One id space for three kinds of thing, so what comes back is checked

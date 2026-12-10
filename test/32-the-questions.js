@@ -2572,7 +2572,38 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
      /\[data-pane="quiz"\][\s\S]{0,120}min\(var\(--q-w[^)]*\), 46vw\)/.test(css),
      'clamped');
 
-  done(a.errs.concat(b.errs, c.errs, wide.errs, tight.errs, none.errs,
+  /* --- a word looked up while answering ------------------------------------
+     The questions open beside a passage, a word in it looked up and opened
+     in the dictionary, and ← Back: the questions are still beside it, as the
+     Vietnamese is. A word is not another passage. */
+  const kept2 = mk(QUIZ);
+  await wait(900);
+  click(kept2.window, kept2.doc.getElementById('tab-passages'));
+  await wait(40);
+  click(kept2.window, kept2.doc.querySelectorAll('.hit')[0]);
+  await wait(40);
+  click(kept2.window, kept2.doc.getElementById('passage-quiz'));
+  await wait(40);
+  const hadPane = !!kept2.doc.getElementById('quiz-pane');
+  const lq = kept2.doc.getElementById('lk-q');
+  lq.value = 'zenith';
+  lq.dispatchEvent(new kept2.window.Event('input'));
+  await wait(20);
+  click(kept2.window, kept2.doc.querySelector('.pd-hit'));
+  click(kept2.window, kept2.doc.querySelector('.pd-entry .btn'));
+  await wait(40);
+  const inDict = kept2.doc.querySelector('.headword') && kept2.doc.querySelector('.headword').textContent;
+  click(kept2.window, kept2.doc.getElementById('back-to-reading'));
+  await wait(40);
+  ok('the questions open beside a passage are still there after a word is opened in the dictionary and ← Back taken',
+     hadPane && inDict === 'zenith' && !!kept2.doc.getElementById('quiz-pane'),
+     'before ' + hadPane + ' · dictionary ' + inDict + ' · after ' + !!kept2.doc.getElementById('quiz-pane'));
+  click(kept2.window, kept2.doc.querySelectorAll('.hit')[1]);
+  await wait(40);
+  ok('  but another passage opens without them',
+     !kept2.doc.getElementById('quiz-pane'), 'pane ' + !!kept2.doc.getElementById('quiz-pane'));
+
+  done(kept2.errs.concat(a.errs, b.errs, c.errs, wide.errs, tight.errs, none.errs,
                      w.errs, back.errs, late.errs, t.errs, d2.errs,
                      old88.errs, down.errs, dark.errs, stale.errs, fresh.errs,
                      band.errs, other.errs, fig.errs, named.errs, heads.errs,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="f6463d4f7848">
+<meta name="build" content="e8a13312efa1">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2849,7 +2849,10 @@ a.btn[hidden] { display: none; }
 
   function select(id, keepScroll) {
     if (aiPane && aiPane.id !== id) aiPane = null;   // another passage, another one
-    if (quizOpen && quizOpen !== id) quizOpen = null;
+    /* The questions are put away for another passage, not for a word: a word
+       looked up and opened in the dictionary is a step aside, and ← Back
+       should find them beside the passage still, as it finds the Vietnamese. */
+    if (quizOpen && quizOpen !== id && passageOrNothing(byId[id])) quizOpen = null;
     selectedId = id;
     if (onPassage() && !aiPane) restoreAiPane(byId[id]);
     /* One id space for three kinds of thing, so what comes back is checked
