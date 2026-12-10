@@ -209,7 +209,7 @@ function quizLines(set, r, width, on) {
     const kinds = t.slots.filter(ng);
     if (kinds.length) {
       const yn = kinds[0].pick.includes('YES');
-      put(yn ? 'Answer YES, NO or NOT GIVEN — keys y n g'
+      put(yn ? 'Answer YES, NO or NOT GIVEN — keys y n g, or ← →'
         : 'Answer TRUE, FALSE or NOT GIVEN — keys t f n', 0, C.cyan);
     }
     if (t.bank.length) {
@@ -971,8 +971,8 @@ function readerScreen(doc) {
   /* What answers the question the keys are on, said in the status line. */
   const howToAnswer = sl => {
     const p = (sl && sl.pick) || [];
-    if (p.includes('NOT GIVEN')) return p.includes('YES') ? 'y YES · n NO · g NOT GIVEN' : 't TRUE · f FALSE · n NOT GIVEN';
-    if (p.length) return 'a letter (' + p[0] + '–' + p[p.length - 1] + ') answers';
+    if (p.includes('NOT GIVEN')) return (p.includes('YES') ? 'y YES · n NO · g NOT GIVEN' : 't TRUE · f FALSE · n NOT GIVEN') + ' · ← → change';
+    if (p.length) return 'a letter (' + p[0] + '–' + p[p.length - 1] + ') or ← → answers';
     return 'type the answer: a letter starts it, or Enter';
   };
   const answerQ = (sl, typed) => {
@@ -1005,6 +1005,13 @@ function readerScreen(doc) {
     else if (k === 'up' || k === 'k' && !(sl.pick || []).includes('K')) nextQ(-1);
     else if (k === 'pgdn' || k === 'space') nextQ(5);
     else if (k === 'pgup') nextQ(-5);
+    else if ((k === 'left' || k === 'right') && sl.pick && sl.pick.length) {
+      /* ← → walk the choices, and past the last one the box is empty again:
+         TRUE, FALSE, NOT GIVEN, nothing; or A, B, C, D, nothing. */
+      const ring = sl.pick.concat(['']);
+      const i = ring.indexOf(answerOf(r0, sl.n) || '');
+      keepAnswer(r0, sl.n, ring[(i + (k === 'right' ? 1 : ring.length - 1)) % ring.length]);
+    }
     else if (k === 'enter') { typeQ(); return; }
     else if (k === '/') { search(); return; }
     else if (k === 'backspace' || k === '\x1b[3~') keepAnswer(r0, sl.n, '');

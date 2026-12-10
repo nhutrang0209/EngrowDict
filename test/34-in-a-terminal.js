@@ -201,6 +201,11 @@ ok('the sentence a word stands in, for t',
   page.key('down');
   ok2('  and the status line, on one, says which keys answer it', /question 6 · t TRUE · f FALSE · n NOT GIVEN/.test(out),
      out.split('\n').pop().trim().slice(0, 80));
+  const walk = [];
+  for (const k of ['right', 'right', 'right', 'right', 'left']) { page.key(k); walk.push(cli.answerOf(reading, 6) || '·'); }
+  ok2('  ← → walk the choices, and past the last the box is empty again',
+     walk.join('|') === 'TRUE|FALSE|NOT GIVEN|·|NOT GIVEN', walk.join('|'));
+  page.key('backspace');
   page.key('up');
   page.key('b'); page.key('t'); page.key('n'); page.key('f');
   const kept = cli.answerOf(reading, 5) + '|' + cli.answerOf(reading, 6) + '|'
