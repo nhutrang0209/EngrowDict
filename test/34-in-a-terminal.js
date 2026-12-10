@@ -305,6 +305,17 @@ ok('`node cli.js <word>` prints the entry and exits', /aardvark/.test(out) && /l
   ok('  and > sends this one\'s up', /"ok":true/.test(sent)
      && JSON.parse(there).answers['A Test Passage'].a[6] === 'TRUE', sent + ' ' + there);
 
+  /* --sync goes both ways: an answer given here, to a passage in the
+     notebook, goes up without > being pressed. */
+  const title = (kept.readings || [])[0] && kept.readings[0].title;
+  await new Promise(yes => require('child_process').execFile(process.execPath, ['-e',
+    "require(process.argv[1]).keepAnswer({title:process.argv[2]},1,'B')",
+    path.join(__dirname, '..', 'cli.js'), title || 'x'], { env, encoding: 'utf8' }, () => yes()));
+  const both = await run(['--sync']);
+  const after = JSON.parse(sandbox.__doPost({ postData: { contents: JSON.stringify({ key: 'k', action: 'getanswers' }) } })).answers;
+  ok('--sync also sends up the answers given here', !!title && after[title] && after[title].a[1] === 'B'
+     && /answers to 1 passage\(s\) sent up/.test(both), (title || 'no passage') + ' · ' + both.trim());
+
   server.close();
   done();
 })();

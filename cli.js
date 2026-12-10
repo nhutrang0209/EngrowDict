@@ -285,12 +285,27 @@ async function syncAll(say) {
   DATA = fresh;
   say('Asking the sheet for its books and the answers…');
   const books = await refreshSheetShelf().catch(() => null);
+  let there = null;
   const answers = await callSheet({ action: 'getanswers' })
-    .then(res => takeAnswers(res.answers || {}), () => 0);
+    .then(res => { there = res.answers || {}; return takeAnswers(there); }, () => 0);
+  /* And the other way: answers given here that the sheet has an older copy
+     of, or none, go up, so Sync is both directions as it is on the page. */
+  let sent = 0;
+  if (there) {
+    const st = ansStore(), theirs = {};
+    Object.keys(there).forEach(t => { theirs['t:' + webQuiz().norm(t)] = Number((there[t] || {}).at) || 0; });
+    const mine = (fresh.readings || []).filter(r => r && r.title && (st.at[quizKeyOf(r)] || 0) > (theirs[quizKeyOf(r)] || 0));
+    if (mine.length) say('Sending the answers given here…');
+    for (const r of mine) {
+      const res = await sendAnswers(r).catch(() => null);
+      if (res && !res.none && !res.stale && !res.error) sent++;
+    }
+  }
   return fresh.entries.length.toLocaleString('en-US') + ' entries, '
     + (fresh.readings || []).length + ' passages ' + how
     + (books ? ' · ' + books.length + ' book(s) in the sheet' : '')
-    + (answers ? ' · answers to ' + answers + ' passage(s) brought down' : '');
+    + (answers ? ' · answers to ' + answers + ' passage(s) brought down' : '')
+    + (sent ? ' · answers to ' + sent + ' passage(s) sent up' : '');
 }
 
 function fetchSheetBook(slug) {

@@ -578,14 +578,13 @@ engrow --sync            # what ↻ does on the page
 ```
 
 (`node cli.js` is the same program.) On Windows, delete `engrow.ps1` from
-`%APPDATA%
-pm` if PowerShell refuses to run scripts: `engrow.cmd` is used
+`%APPDATA%\npm` if PowerShell refuses to run scripts: `engrow.cmd` is used
 instead.
 
 `cli.js` reads what the repo holds — `docs/books/` and `docs/data.json` — and
 what the last Sync brought down, kept in `~/.engrowdict-data.json`; whichever
 the sheet wrote later wins, so neither `git pull` nor Sync has to be the one
-done. Sync is also `s` on the first screen, and brings down the answers given on other devices; they are kept in `~/.engrowdict-answers.json`, under the same keys the page uses. No dependencies. A book
+done. Sync is also `s` on the first screen, and carries the answers both ways: those given on other devices come down, and those given here, newer than the sheet's copy, go up (`>` in the questions sends one passage's straight away); they are kept in `~/.engrowdict-answers.json`, under the same keys the page uses. No dependencies. A book
 read out of a PDF comes a printed line at a time; the terminal joins a line
 that does not end a sentence onto the next one that starts in lower case, so
 it reads in paragraphs, set flush on both edges.
