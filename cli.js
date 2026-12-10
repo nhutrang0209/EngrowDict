@@ -895,6 +895,20 @@ function readerScreen(doc) {
   };
   const r0 = doc.reading;
   let searching = false, popupAt = 0;
+  /* The answers given since the page opened, or since they last went up:
+     > sends them, and putting the questions away sends them too, so they
+     reach the sheet without anyone having to remember. */
+  let sentAt = r0 ? (ansStore().at[quizKeyOf(r0)] || 0) : 0, sentNote = '';
+  const unsent = () => !!r0 && (ansStore().at[quizKeyOf(r0)] || 0) > sentAt;
+  const sendQuietly = () => {
+    if (!unsent()) return;
+    const at0 = ansStore().at[quizKeyOf(r0)] || 0;
+    sendAnswers(r0).then(res => {
+      if (res && !res.none && !res.stale) { sentAt = at0; note = 'Answers sent to the sheet.'; sentNote = 'sent ✓'; }
+      else if (res && res.stale) note = 'The sheet has newer answers from another device — Sync (s on the first screen) brings them down.';
+    }, err => { note = 'Answers not sent: ' + err.message + ' — > tries again, Sync sends them too.'; })
+      .then(() => { if (top() === s) s.draw(); });
+  };
   const search = () => {
     searching = true;
     card = null;
@@ -979,13 +993,17 @@ function readerScreen(doc) {
     else if (k === '>') {
       quiz.msg = C.dim('  sending the answers to the sheet…');
       s.draw();
+      const at0 = ansStore().at[quizKeyOf(r0)] || 0;
       sendAnswers(r0).then(res => {
-        quiz.msg = res.none ? C.dim('  no answers here to send yet')
+        if (!res.none && !res.stale) { sentAt = at0; sentNote = 'sent ✓'; }
+        const m = res.none ? C.dim('  no answers here to send yet')
           : res.stale ? C.yellow('  the sheet has newer answers from another device — Sync (s on the first screen) brings them down')
           : C.green('  answers sent to the sheet');
+        if (quiz) quiz.msg = m; else note = plain(m).trim();
       }, err => {
-        quiz.msg = C.red('  not sent: ' + (/unknown request/i.test(err.message)
+        const m = C.red('  not sent: ' + (/unknown request/i.test(err.message)
           ? 'the sheet\'s Apps Script is older than this — update it' : err.message));
+        if (quiz) quiz.msg = m; else note = plain(m).trim();
       }).then(() => { if (top() === s) s.draw(); });
       return;
     } else if (k.length === 1 && /[A-Za-z0-9]/.test(k)) {
@@ -1013,7 +1031,8 @@ function readerScreen(doc) {
       return Object.keys(where).map(Number).filter(n => where[n] === i)[0];
     };
     const done = quiz.set.slots.filter(x => answerOf(r0, x.n)).length;
-    const head = C.bold(r0.title) + C.dim('  ' + done + ' of ' + quiz.set.slots.length + ' answered');
+    const head = C.bold(r0.title) + C.dim('  ' + done + ' of ' + quiz.set.slots.length + ' answered  ')
+      + (unsent() ? C.yellow('> sends to the sheet (closing does too)') : sentNote ? C.green(sentNote) : C.dim('> sends to the sheet'));
     return [head].concat(ql.slice(quiz.top, quiz.top + room - 1));
   };
   const s = {
@@ -1024,7 +1043,7 @@ function readerScreen(doc) {
       if (cur) { cur = null; anchor = null; s.draw(); return true; }
       // Esc puts the questions away before it leaves the passage, whichever
       // side has the keys; the passage stays where it was
-      if (quiz) { quiz = null; s.draw(); return true; }
+      if (quiz) { quiz = null; sendQuietly(); s.draw(); return true; }
       return false;
     },
     click(x, y) {
@@ -1182,7 +1201,7 @@ function readerScreen(doc) {
       if (k === '\t' && quiz) { quiz.focus = quiz.focus === 'quiz' ? 'text' : 'quiz'; s.draw(); return; }
       if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);
       // a opens the questions and, from the passage, a again puts them away
-      if (k === 'a') { if (quiz) { quiz = null; s.draw(); } else if (openQuiz()) s.draw(); return; }
+      if (k === 'a') { if (quiz) { quiz = null; sendQuietly(); s.draw(); } else if (openQuiz()) s.draw(); return; }
       if (k === 'H' && (!quiz || quiz.focus === 'text')) {
         // the stretch dragged over, or the word clicked, that the card is open on
         if (popup && dragged) highlight(dragged[0], dragged[1]);

@@ -200,6 +200,8 @@ ok('the sentence a word stands in, for t',
     + cli.answerOf(reading, 7) + '|' + cli.answerOf(reading, 8);
   ok2('  a letter answers, and t n f are TRUE, NOT GIVEN, FALSE', kept === 'B|TRUE|NOT GIVEN|FALSE', kept);
   ok2('  the answers show in their boxes', /\[5 B\]/.test(out) && /\[7 NOT GIVEN\]/.test(out));
+  ok2('  and the head of the questions says how they reach the sheet',
+     /4 of 6 answered\s+> sends to the sheet \(closing does too\)/.test(out), out.split('\n')[0]);
   page.key('	'); page.key('a');
   ok2('  a from the passage puts them away again', !/answered/.test(out));
   page.key('a'); page.key('	'); page.closeCard();
