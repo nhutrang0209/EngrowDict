@@ -210,7 +210,7 @@ function quizLines(set, r, width, on) {
     if (kinds.length) {
       const yn = kinds[0].pick.includes('YES');
       put(yn ? 'Answer YES, NO or NOT GIVEN — keys y n g, or ← →'
-        : 'Answer TRUE, FALSE or NOT GIVEN — keys t f n', 0, C.cyan);
+        : 'Answer TRUE, FALSE or NOT GIVEN — keys t f n, or ← →', 0, C.cyan);
     }
     if (t.bank.length) {
       if (t.bank.every(b => !b.text)) put('Choose from: ' + t.bank.map(b => b.letter).join(' '), 0, C.cyan);
@@ -710,7 +710,11 @@ function readerScreen(doc) {
   let quiz = null;                // { set, on, top, focus, msg }
   const split = () => !!quiz && size().cols >= 110;
   const showText = () => !quiz || split() || quiz.focus === 'text';
-  const textCols = () => (split() ? Math.floor(size().cols * 0.55) - 2 : size().cols);
+  /* How much of the window the passage takes when the questions are beside
+     it: [ and ] move the divider, and so does dragging it; kept for next time. */
+  const ratio = () => Math.min(0.8, Math.max(0.25, Number(readPlaces()['@split']) || 0.55));
+  const setRatio = v => keepPlace('@split', Math.round(Math.min(0.8, Math.max(0.25, v)) * 100) / 100);
+  const textCols = () => (split() ? Math.floor(size().cols * ratio()) - 2 : size().cols);
   function layout() {
     const cols = textCols();
     /* The whole window by default; w narrows it to a column a line of which
@@ -1000,6 +1004,10 @@ function readerScreen(doc) {
      question chooses from letters — t, f and n for TRUE, FALSE, NOT GIVEN
      too — and starts one being typed where it does not. */
   const quizKeyDown = k => {
+    if (quiz.pick && qPickKey(k)) return;
+    if (k === '*') { startQPick(); s.draw(); return; }
+    if (k === '?') { const r = quiz.where && quiz.where[quiz.on]; const text = r !== undefined && qBlockText(r); if (text) open(text, false); return; }
+    if (k === '[' || k === ']') { setRatio(ratio() + (k === ']' ? 0.05 : -0.05)); s.draw(); return; }
     const sl = slotOf(quiz.on);
     if (k === 'down' || k === 'j' && !(sl.pick || []).includes('J')) nextQ(1);
     else if (k === 'up' || k === 'k' && !(sl.pick || []).includes('K')) nextQ(-1);
@@ -1045,9 +1053,84 @@ function readerScreen(doc) {
     }
     s.draw();
   };
+  /* ---- choosing words in the questions, as in the passage: * puts a cursor
+     on the question the keys are on, the arrows move it a word or a line,
+     Enter looks the word up, t translates the question it stands in, v holds
+     one end so the arrows choose a stretch. ? translates the question at once.
+     Neither is a letter, since a letter starts an answer being typed. */
+  const boxSpans = t => [...t.matchAll(/\[\d+ [^\]]*\]/g)].map(m => ({ a: m.index, b: m.index + m[0].length }));
+  const qWords = r => {
+    const t = plain((quiz.ql || [])[r] || ''), boxes = boxSpans(t);
+    return [...t.matchAll(/[A-Za-zÀ-ỹ0-9'’-]+/g)].map(m => ({ a: m.index, b: m.index + m[0].length - 1 }))
+      .filter(w => !boxes.some(x => w.a >= x.a && w.a < x.b));
+  };
+  const qRows = () => (quiz.ql || []).map((_, i) => i).filter(i => qWords(i).length);
+  const qWordAt = () => qWords(quiz.pick.r).find(w => quiz.pick.c >= w.a && quiz.pick.c <= w.b) || qWords(quiz.pick.r)[0];
+  const startQPick = () => {
+    if (!quiz.ql) return;
+    const r = qRows().find(i => i >= (quiz.where[quiz.on] || 0));
+    if (r === undefined) return;
+    quiz.pick = { r, c: (qWords(r)[0] || { a: 0 }).a, anchor: null };
+  };
+  const moveQPick = k => {
+    const pk = quiz.pick, ws = qWords(pk.r), i = ws.findIndex(w => pk.c >= w.a && pk.c <= w.b);
+    const rows = qRows(), ri = rows.indexOf(pk.r);
+    if (k === 'right' || k === 'l') {
+      if (i < ws.length - 1) pk.c = ws[i + 1].a;
+      else if (ri < rows.length - 1) { pk.r = rows[ri + 1]; pk.c = qWords(pk.r)[0].a; }
+    } else if (k === 'left' || k === 'h') {
+      if (i > 0) pk.c = ws[i - 1].a;
+      else if (ri > 0) { pk.r = rows[ri - 1]; const l = qWords(pk.r); pk.c = l[l.length - 1].a; }
+    } else {
+      const to = rows[ri + (k === 'down' || k === 'j' ? 1 : -1)];
+      if (to === undefined) return;
+      const l = qWords(to);
+      pk.r = to; pk.c = l.reduce((b, w) => (Math.abs(w.a - pk.c) < Math.abs(b.a - pk.c) ? w : b), l[0]).a;
+    }
+    // the question the cursor is in is the one the keys answer
+    const n = Object.keys(quiz.where).map(Number).filter(x => quiz.where[x] <= pk.r).sort((a, b) => quiz.where[b] - quiz.where[a])[0];
+    if (n) quiz.on = n;
+  };
+  /* The question a line belongs to, whole: from the line its box is on to the
+     line before the next box or the next empty line, the boxes taken out. */
+  const qBlockText = r => {
+    const ql = quiz.ql.map(plain);
+    const starts = i => /^\s*\[\d+ /.test(ql[i]) || /^\s*[A-Z]\. /.test(ql[i]);
+    let a = r, b = r;
+    while (a > 0 && !starts(a) && ql[a - 1].trim()) a--;
+    // a question takes its A B C options with it; an option is only itself
+    const box = i => /^\s*\[\d+ /.test(ql[i]);
+    const stop = box(a) ? box : starts;
+    while (b < ql.length - 1 && ql[b + 1].trim() && !stop(b + 1)) b++;
+    return ql.slice(a, b + 1).join(' ').replace(/\[\d+ [^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  const qBetween = (p, q) => {
+    if (p.r > q.r || (p.r === q.r && p.c > q.c)) [p, q] = [q, p];
+    const out = [];
+    for (let r = p.r; r <= q.r; r++) {
+      const t = plain(quiz.ql[r] || '');
+      out.push(t.slice(r === p.r ? p.c : 0, r === q.r ? q.c + 1 : t.length));
+    }
+    return out.join(' ').replace(/\[\d+ [^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  const qPickKey = k => {
+    const pk = quiz.pick;
+    if (['left', 'right', 'up', 'down', 'h', 'j', 'k', 'l'].includes(k)) { popup = null; card = null; moveQPick(k); s.draw(); return true; }
+    if (k === 'v') { pk.anchor = pk.anchor ? null : { r: pk.r, c: (qWordAt() || { a: pk.c }).a }; s.draw(); return true; }
+    if (k === 'enter') {
+      if (pk.anchor) { const w = qWordAt(); const text = qBetween(pk.anchor, { r: pk.r, c: w ? w.b : pk.c }); pk.anchor = null; if (text) open(text, false); return true; }
+      const w = qWordAt();
+      if (w) open(plain(quiz.ql[pk.r]).slice(w.a, w.b + 1).replace(/^['’-]+|['’-]+$/g, ''), false);
+      return true;
+    }
+    if (k === 't') { const text = qBlockText(pk.r); if (text) open(text, false); return true; }
+    return false;
+  };
   const quizView = (w, room) => {
-    const { lines: ql, where } = quizLines(quiz.set, r0, w, quiz.focus === 'quiz' ? quiz.on : -1);
-    const line = where[quiz.on] || 0;
+    const { lines: ql, where } = quizLines(quiz.set, r0, w, quiz.focus === 'quiz' && !quiz.pick ? quiz.on : -1);
+    quiz.ql = ql; quiz.where = where;
+    if (quiz.pick && quiz.pick.r >= ql.length) quiz.pick = null;
+    const line = quiz.pick ? quiz.pick.r : where[quiz.on] || 0;
     if (line < quiz.top + 1) quiz.top = Math.max(0, line - 2);
     if (line > quiz.top + room - 3) quiz.top = line - room + 4;
     quiz.top = Math.max(0, Math.min(quiz.top, Math.max(0, ql.length - room)));
@@ -1058,7 +1141,19 @@ function readerScreen(doc) {
     const done = quiz.set.slots.filter(x => answerOf(r0, x.n)).length;
     const head = C.bold(r0.title) + C.dim('  ' + done + ' of ' + quiz.set.slots.length + ' answered  ')
       + (unsent() ? C.yellow('> sends to the sheet (closing does too)') : sentNote ? C.green(sentNote) : C.dim('> sends to the sheet'));
-    return [head].concat(ql.slice(quiz.top, quiz.top + room - 1));
+    const lit = quiz.pick && (() => {
+      const pk = quiz.pick, w = qWordAt() || { a: pk.c, b: pk.c };
+      let p = pk.anchor || { r: pk.r, c: w.a }, q = { r: pk.r, c: w.b };
+      if (p.r > q.r || (p.r === q.r && p.c > q.c)) { const t = { r: q.r, c: (qWords(q.r).find(x => q.c >= x.a && q.c <= x.b) || { a: q.c }).a }; q = { r: p.r, c: (qWords(p.r).find(x => p.c >= x.a && p.c <= x.b) || { b: p.c }).b }; p = t; }
+      return { p, q };
+    })();
+    const shown = ql.slice(quiz.top, quiz.top + room - 1).map((l, i) => {
+      const r = quiz.top + i;
+      if (!lit || r < lit.p.r || r > lit.q.r) return l;
+      const t = plain(l), a = r === lit.p.r ? lit.p.c : 0, b = r === lit.q.r ? lit.q.c + 1 : t.length;
+      return t.slice(0, a) + C.inverse(t.slice(a, b)) + t.slice(b);
+    });
+    return [head].concat(shown);
   };
   const s = {
     ownsSlash: true,
@@ -1066,6 +1161,7 @@ function readerScreen(doc) {
     closeCard() {
       if (popup) { popup = null; card = null; lastSpot = null; dragged = null; s.draw(); return true; }
       if (cur) { cur = null; anchor = null; s.draw(); return true; }
+      if (quiz && quiz.pick) { quiz.pick = null; s.draw(); return true; }
       // Esc puts the questions away before it leaves the passage, whichever
       // side has the keys; the passage stays where it was
       if (quiz) { quiz = null; sendQuietly(); s.draw(); return true; }
@@ -1075,6 +1171,18 @@ function readerScreen(doc) {
       if (quiz && (split() ? x > textCols() : !showText()) && y - 1 < shownRoom) {
         const n = quiz.lineAt && quiz.lineAt(y - 2);
         quiz.focus = 'quiz';
+        quiz.pick = null;
+        // a word of a question, not its box: looked up, as a word of the passage is
+        const r = quiz.top + y - 2, col = x - 1 - (quiz.left || 0);
+        const t = plain((quiz.ql || [])[r] || '');
+        const inBox = boxSpans(t).some(b => col >= b.a && col < b.b);
+        const word = !inBox && y >= 2 ? wordAt(t, col) : '';
+        if (word) {
+          const q = Object.keys(quiz.where).map(Number).filter(m => quiz.where[m] <= r).sort((a, b) => quiz.where[b] - quiz.where[a])[0];
+          if (q) quiz.on = q;
+          open(word, false);
+          return;
+        }
         if (n) { quiz.on = n; s.draw(); const sl = slotOf(n); if (!(sl.pick && sl.pick.length)) typeQ(); }
         else s.draw();
         return;
@@ -1101,12 +1209,15 @@ function readerScreen(doc) {
        where it was pressed is a click. */
     press(x, y) {
       if (y - 1 >= shownRoom) return;           // on the card: nothing to choose there
+      // on the divider: dragged, it moves
+      if (quiz && split() && Math.abs(x - (textCols() + 2)) <= 1) { sel = { divider: true }; return; }
       if (quiz && (split() ? x > textCols() : !showText())) return;   // the questions: a click
       const a = spot(x, y);
       sel = { a, b: a, moved: false };
     },
     drag(x, y) {
       if (!sel) return;
+      if (sel.divider) { setRatio((x + 1) / size().cols); s.draw(); return; }
       const b = spot(x, y);
       if (b.r !== sel.b.r || b.c !== sel.b.c) { sel.b = b; sel.moved = true; s.draw(); }
     },
@@ -1114,6 +1225,7 @@ function readerScreen(doc) {
       if (!sel) { if (y - 1 >= shownRoom && popup) return; return s.click(x, y); }
       const was = sel;
       sel = null;
+      if (was.divider) { s.draw(); return; }
       if (!was.moved) return s.click(x, y);
       const text = between(was.a, was.b);
       clicked = null;
@@ -1168,6 +1280,7 @@ function readerScreen(doc) {
         const qw = split() ? cols - tc - 3 : Math.min(cols - 4, 100);
         const qv = quizView(qw, room);
         if (split()) {
+          quiz.left = tc + 3;
           const bar = quiz.focus === 'quiz' ? C.cyan('│') : C.dim('│');
           view = Array.from({ length: room }, (_, i) => {
             const left = view[i] || '';
@@ -1176,6 +1289,7 @@ function readerScreen(doc) {
           });
         } else if (quiz.focus === 'quiz') {
           const qpad = ' '.repeat(Math.max(0, Math.floor((cols - qw) / 2)));
+          quiz.left = qpad.length;
           view = qv.map(l => qpad + l);
         }
         if (quiz.msg) { while (view.length < room) view.push(''); view.push(quiz.msg); }
@@ -1190,7 +1304,11 @@ function readerScreen(doc) {
       view.push(C.inverse(C.dim(' / ')) + C.dim('  Look up a word, English or Vietnamese — press /'));
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
       paint(view, note ? note : quiz && quiz.focus === 'quiz'
-        ? 'question ' + quiz.on + ' · ' + howToAnswer(slotOf(quiz.on)) + ' · ↑↓ move · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
+        ? (quiz.pick
+          ? (quiz.pick.anchor ? 'choosing a stretch · arrows extend it · Enter translates it · v lets go · Esc stops'
+            : 'a word of the questions · ← → word · ↑ ↓ line · Enter looks it up · t the whole question · v choose a stretch · Esc stops')
+          : 'question ' + quiz.on + ' · ' + howToAnswer(slotOf(quiz.on)) + ' · ? translate it · * pick a word · ↑↓ move · Bksp clear · > send to sheet'
+            + (split() ? ' · [ ] divider' : '') + ' · Tab passage · Esc closes the questions')
         : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · H highlights it · v lets go · Esc stops'
           : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · H highlight · m mark here · v choose a stretch · Esc stops')
         : (popup && (dragged || lastSpot) ? 'H highlights it · ' : '')
@@ -1224,7 +1342,8 @@ function readerScreen(doc) {
       if (!cur && k === 'enter' && !popup && (!quiz || quiz.focus === 'text')) { startCursor(); s.draw(); return; }
       if (popup && k === 'enter') { s.closeCard(); return; }
       if (k === '\t' && quiz) { quiz.focus = quiz.focus === 'quiz' ? 'text' : 'quiz'; s.draw(); return; }
-      if (quiz && quiz.focus === 'quiz' && !popup) return quizKeyDown(k);
+      // the questions take their keys, a card open over them too while words are being picked
+      if (quiz && quiz.focus === 'quiz' && (!popup || (quiz.pick && k !== 'enter'))) return quizKeyDown(k);
       // a opens the questions and, from the passage, a again puts them away
       if (k === 'a') { if (quiz) { quiz = null; sendQuietly(); s.draw(); } else if (openQuiz()) s.draw(); return; }
       if (k === 'H' && (!quiz || quiz.focus === 'text')) {
@@ -1248,6 +1367,7 @@ function readerScreen(doc) {
         if (sentence) open(sentence, false);
         return;
       }
+      if ((k === '[' || k === ']') && quiz && split()) { setRatio(ratio() + (k === ']' ? 0.05 : -0.05)); s.draw(); return; }
       if (k === 'w') {
         // the same place in the text, at the other width
         const f = from[at] || from[at + 1];

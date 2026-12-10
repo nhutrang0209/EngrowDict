@@ -605,7 +605,8 @@ copy is Shift + drag.
 | `t` on a word's card | the whole sentence the word stands in, translated |
 | wheel | scroll |
 | `a` on a passage | its questions, beside the passage in a wide window (`Tab` between the two, `Esc` puts them away) |
-| in the questions | `↑` `↓` move; a letter answers (`t` `f` `n` for TRUE / FALSE / NOT GIVEN, `y` `n` `g` for YES / NO / NOT GIVEN), or `←` `→` walk the choices and back to empty; `Enter` types an answer; `Backspace` clears; `>` sends the answers to the sheet, and putting the questions away (`a`, `Esc`) sends any not sent yet |
+| in the questions | `↑` `↓` move; a letter answers (`t` `f` `n` for TRUE / FALSE / NOT GIVEN, `y` `n` `g` for YES / NO / NOT GIVEN), or `←` `→` walk the choices and back to empty; `?` translates the question (with its options), `*` puts a cursor on the words of the questions (arrows, `Enter` looks one up, `t` the whole question, `v` a stretch), and a click on a word looks it up; `Enter` types an answer; `Backspace` clears; `>` sends the answers to the sheet, and putting the questions away (`a`, `Esc`) sends any not sent yet |
+| `[` `]` | with the questions beside the passage: the divider left or right, kept for next time; it can be dragged too |
 | `/` | the search box under the page, as on the site: what the letters so far find shows while you type, English or Vietnamese; `↑` `↓` (or the wheel) choose one of them, a click opens one; `Enter` opens the one chosen, or what you typed, as the whole entry (and Google's Vietnamese), `Esc` closes it |
 | `H` | highlight the word picked (`Enter`, arrows), the stretch chosen with `v`, or what a click or a drag opened the card on; `H` on a highlight takes it off |
 | `m` | leave the mark where you stopped, at the word picked or the top of the screen; `m` on it takes it off |

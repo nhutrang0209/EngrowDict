@@ -207,6 +207,29 @@ ok('the sentence a word stands in, for t',
      walk.join('|') === 'TRUE|FALSE|NOT GIVEN|·|NOT GIVEN', walk.join('|'));
   page.key('backspace');
   page.key('up');
+  /* Words of the questions, translated as words of the passage are: ? the
+     whole question, * a cursor over them, and [ ] the divider. */
+  const realFetch2 = global.fetch;
+  global.fetch = () => Promise.resolve({ json: () => [[['(vi)', 'x']]] });
+  page.key('?');
+  const wholeQ = out;
+  page.closeCard();
+  page.key('*'); page.key('right'); page.key('right');
+  const pickedQ = out;
+  page.key('enter');
+  const wordQ = out;
+  page.closeCard(); page.closeCard();
+  const before = JSON.parse(fs0.readFileSync(path.join(scratchHome, '.engrowdict-cli.json'), 'utf8'))['@split'];
+  page.key(']');
+  const after = JSON.parse(fs0.readFileSync(path.join(scratchHome, '.engrowdict-cli.json'), 'utf8'))['@split'];
+  page.key('[');
+  global.fetch = realFetch2;
+  ok2('  ? translates the question the keys are on, whole', /─[\s\S]*What is it about\? A\. one thing B\. another C\. a third/.test(wholeQ),
+     wholeQ.split('─').pop().trim().slice(0, 60));
+  ok2('  * puts a cursor on its words, the arrows move it, Enter looks the word up',
+     /a word of the questions/.test(pickedQ) && /^\s*it\s/.test(wordQ.split('─').pop().split('\n')[1] || ''),
+     wordQ.split('─').pop().trim().slice(0, 60));
+  ok2('  ] widens the passage beside the questions, and is kept', (before || 0.55) < after, before + ' → ' + after);
   page.key('b'); page.key('t'); page.key('n'); page.key('f');
   const kept = cli.answerOf(reading, 5) + '|' + cli.answerOf(reading, 6) + '|'
     + cli.answerOf(reading, 7) + '|' + cli.answerOf(reading, 8);
