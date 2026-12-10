@@ -195,6 +195,13 @@ ok('the sentence a word stands in, for t',
   page.key('a');
   ok2('  a opens them beside the passage', /│ .*A Test Passage\s+0 of 6 answered/.test(out)
      && /\[5 ____\] What is it about\?/.test(out), out.split('\n').slice(0, 6).join(' / '));
+  ok2('  a TRUE / FALSE / NOT GIVEN question says so: in its empty box, and over the task',
+     /\[6 T\/F\/NG\] It is about one thing/.test(out) && /Answer TRUE, FALSE or NOT GIVEN — keys t f n/.test(out),
+     (out.match(/.*\[6 .*/) || [''])[0].trim());
+  page.key('down');
+  ok2('  and the status line, on one, says which keys answer it', /question 6 · t TRUE · f FALSE · n NOT GIVEN/.test(out),
+     out.split('\n').pop().trim().slice(0, 80));
+  page.key('up');
   page.key('b'); page.key('t'); page.key('n'); page.key('f');
   const kept = cli.answerOf(reading, 5) + '|' + cli.answerOf(reading, 6) + '|'
     + cli.answerOf(reading, 7) + '|' + cli.answerOf(reading, 8);

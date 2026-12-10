@@ -181,11 +181,16 @@ function sendAnswers(r) {
 function quizLines(set, r, width, on) {
   const out = [], where = {};
   const SP = '\u0002';                        // a space inside a box, so wrap keeps it whole
-  const boxOf = sl => '[' + sl.n + SP + (answerOf(r, sl.n) || '____').replace(/\s/g, SP) + ']';
+  /* TRUE / FALSE / NOT GIVEN, and YES / NO / NOT GIVEN, have no list of
+     options under them the way a letter question does: an empty box says
+     what goes in it, so the kind of question shows at a glance. */
+  const ng = sl => !!sl && (sl.pick || []).includes('NOT GIVEN');
+  const blank = sl => (ng(sl) ? (sl.pick.includes('YES') ? 'Y/N/NG' : 'T/F/NG') : '____');
+  const boxOf = sl => '[' + sl.n + SP + (answerOf(r, sl.n) || blank(sl)).replace(/\s/g, SP) + ']';
   const partsText = parts => (parts || []).map(x => (typeof x === 'string' ? x : boxOf(x))).join('');
   const paint1 = line => line.replace(/\[(\d+)\u0002([^\]]*)\]/g, (m0, n, v) => {
     const t = '[' + n + ' ' + v.replace(/\u0002/g, ' ') + ']';
-    const done = v !== '____';
+    const done = !/^(____|T\/F\/NG|Y\/N\/NG)$/.test(v);
     return Number(n) === on ? C.inverse(t) : done ? C.green(t) : C.yellow(t);
   });
   const put = (text, indent, style) => {
@@ -201,6 +206,12 @@ function quizLines(set, r, width, on) {
     const first = t.slots[0] && t.slots[0].n, last = t.slots.length && t.slots[t.slots.length - 1].n;
     out.push(C.bold('Questions ' + (first === last ? first : first + '–' + last)));
     if (t.tell) put(t.tell, 0, C.dim);
+    const kinds = t.slots.filter(ng);
+    if (kinds.length) {
+      const yn = kinds[0].pick.includes('YES');
+      put(yn ? 'Answer YES, NO or NOT GIVEN — keys y n g'
+        : 'Answer TRUE, FALSE or NOT GIVEN — keys t f n', 0, C.cyan);
+    }
     if (t.bank.length) {
       if (t.bank.every(b => !b.text)) put('Choose from: ' + t.bank.map(b => b.letter).join(' '), 0, C.cyan);
       else t.bank.forEach(b => put(b.letter + '  ' + b.text, 2, C.cyan));
@@ -957,6 +968,13 @@ function readerScreen(doc) {
     return true;
   };
   const slotOf = n => quiz.set.slots.find(x => x.n === n);
+  /* What answers the question the keys are on, said in the status line. */
+  const howToAnswer = sl => {
+    const p = (sl && sl.pick) || [];
+    if (p.includes('NOT GIVEN')) return p.includes('YES') ? 'y YES · n NO · g NOT GIVEN' : 't TRUE · f FALSE · n NOT GIVEN';
+    if (p.length) return 'a letter (' + p[0] + '–' + p[p.length - 1] + ') answers';
+    return 'type the answer: a letter starts it, or Enter';
+  };
   const answerQ = (sl, typed) => {
     const v = pickValue(sl, typed);
     if (v === null) { quiz.msg = C.red('  ' + sl.n + ': choose from ' + sl.pick.join(' / ')); return false; }
@@ -1165,7 +1183,7 @@ function readerScreen(doc) {
       view.push(C.inverse(C.dim(' / ')) + C.dim('  Look up a word, English or Vietnamese — press /'));
       const pct = lines.length > room ? Math.round(100 * Math.min(1, (at + room) / lines.length)) : 100;
       paint(view, note ? note : quiz && quiz.focus === 'quiz'
-        ? 'question ' + quiz.on + ' · ↑↓ move · a letter answers · Enter type · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
+        ? 'question ' + quiz.on + ' · ' + howToAnswer(slotOf(quiz.on)) + ' · ↑↓ move · Bksp clear · > send to sheet · Tab passage · Esc closes the questions'
         : cur ? (anchor ? 'choosing a stretch · arrows extend it · Enter translates it · H highlights it · v lets go · Esc stops'
           : 'a word · ← → word · ↑ ↓ line · Enter looks it up · t its sentence · H highlight · m mark here · v choose a stretch · Esc stops')
         : (popup && (dragged || lastSpot) ? 'H highlights it · ' : '')
