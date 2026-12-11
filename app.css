@@ -1578,6 +1578,87 @@ a.btn[hidden] { display: none; }
    Two boxes floating apart with a bar of labels above them read as three
    unrelated things. One card with a rule down it reads as what it is: the
    same text twice, and the turn between them sits on the rule. */
+/* ---- practice: translate and be marked ---- */
+.practice { max-width: 940px; margin: 0 auto; }
+.prac-title { font-family: var(--serif); font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+.prac-sub { color: var(--muted); font-size: 14.5px; max-width: 68ch; margin: 0 0 14px; line-height: 1.5; }
+.prac-need { border: 1px solid var(--flag); background: var(--flag-soft); border-radius: var(--r-m);
+  padding: 12px 16px; margin: 0 0 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.prac-need p { margin: 0; flex: 1; min-width: 240px; font-size: 14px; }
+.prac-tools { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
+.prac-tools select { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-s);
+  padding: 7px 10px; font-size: 13.5px; }
+.prac-check { font-size: 13.5px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.prac-review { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  border: 1px solid var(--term); background: var(--surface); border-radius: var(--r-m);
+  padding: 12px 16px; margin: 0 0 20px; cursor: pointer; font-size: 15px; box-shadow: var(--lift-1); }
+.prac-review:hover { box-shadow: var(--lift-2); }
+.prac-review-n { font: 600 18px var(--mono); color: var(--term); }
+.prac-unit { margin: 0 0 22px; }
+.prac-unit-h { font-size: 15px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+.prac-level { font: 500 11.5px var(--mono); color: var(--muted); background: var(--sunk);
+  border-radius: 6px; padding: 2px 7px; }
+.prac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.prac-lesson { display: flex; flex-direction: column; gap: 5px; text-align: left;
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-m);
+  padding: 12px 14px; cursor: pointer; box-shadow: var(--lift-1);
+  transition: border-color .14s ease, box-shadow .14s ease, transform .1s ease; }
+.prac-lesson:hover { border-color: var(--accent); box-shadow: var(--lift-2); }
+.prac-lesson:active { transform: translateY(1px); }
+.prac-lesson[disabled] { opacity: .5; cursor: default; box-shadow: none; }
+.pl-title { font-weight: 600; font-size: 14.5px; }
+.pl-goal { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.pl-best { margin-top: 2px; font-size: 12px; color: var(--faint); }
+.good { --sc: var(--accent); } .fair { --sc: var(--term); } .poor { --sc: var(--flag); }
+.pl-best.good, .pl-best.fair, .pl-best.poor { color: var(--sc); font-weight: 600; }
+
+.prac-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.prac-name { font-weight: 600; flex: 1; }
+.prac-count { font: 500 13px var(--mono); color: var(--muted); }
+.prac-dots { display: flex; gap: 6px; margin: 0 0 16px; }
+.prac-dots .pd { flex: 1; height: 5px; border-radius: 3px; background: var(--sunk); }
+.prac-dots .pd.good, .prac-dots .pd.fair, .prac-dots .pd.poor { background: var(--sc); }
+.prac-dots .pd.now { outline: 2px solid var(--accent); outline-offset: 1px; }
+.prac-card { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-l);
+  padding: 18px 20px; box-shadow: var(--lift-2); }
+.prac-dir { font: 500 11.5px var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.prac-src { font-family: var(--serif); font-size: 22px; line-height: 1.4; margin: 8px 0 12px; }
+.prac-hint { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.prac-hint summary { cursor: pointer; }
+.prac-hint p { margin: 6px 0 0; color: var(--ink-2); }
+.prac-in { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px;
+  border: 1px solid var(--rule); border-radius: var(--r-m); background: var(--tint);
+  padding: 10px 12px; font-size: 16px; line-height: 1.45; }
+.prac-in:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); background: var(--surface); }
+.prac-in[disabled] { color: var(--ink-2); }
+.prac-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.prac-keys { color: var(--faint); font-size: 12px; }
+.prac-wait { color: var(--muted); font-size: 14px; }
+.prac-err { color: var(--flag); font-size: 14px; }
+.prac-mark { margin-top: 14px; border: 1px solid var(--sc); border-left-width: 4px;
+  background: var(--surface); border-radius: var(--r-m); padding: 14px 18px; box-shadow: var(--lift-1); }
+.pm-top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.pm-score { font: 600 24px var(--mono); color: var(--sc); }
+.pm-verdict { font-size: 15px; font-weight: 500; }
+.pm-line { display: grid; grid-template-columns: 112px 1fr; gap: 10px; margin: 6px 0; font-size: 15px; }
+.pm-label { color: var(--muted); font-size: 12.5px; padding-top: 2px; }
+.pm-line.fixed .pm-text { color: var(--accent-hi); font-weight: 500; }
+.pm-line.ref .pm-text { font-weight: 500; }
+.pm-notes { list-style: disc; margin: 8px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.prac-end { text-align: left; }
+.pe-pct { font: 600 44px var(--mono); color: var(--sc); margin: 6px 0 0; }
+.pe-say { color: var(--muted); margin: 0 0 14px; }
+.pe-list { padding: 0; list-style: none; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pe-list li { display: flex; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--hair); padding-bottom: 8px; }
+.pe-n { font: 600 13px var(--mono); color: var(--sc); flex: none; width: 44px; }
+.pe-t { display: flex; flex-direction: column; gap: 2px; }
+.pe-src { font-size: 14.5px; }
+.pe-ref { font-size: 13.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  .pm-line { grid-template-columns: 1fr; gap: 2px; }
+  .prac-src { font-size: 19px; }
+}
+
 /* ---- flashcards: words to their meanings ---- */
 .match { max-width: 900px; margin: 0 auto; }
 .match-head {

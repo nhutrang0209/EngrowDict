@@ -304,7 +304,7 @@ function doPost(e) {
 
                       An older copy answers without this field at all, which
                       is the answer: it can do none of them. */
-                   can: ['questions', 'figures', 'answers', 'books'],
+                   can: ['questions', 'figures', 'answers', 'books', 'practice'],
                    ai: pkey ? aiName(pkey) : '',
                    aiModel: pkey ? (pp.getProperty(PROP_AI_MODEL) || aiDefaultModel(pkey)) : '' });
     }
@@ -383,6 +383,18 @@ function doPost(e) {
       }
     }
     if (body.action === 'aitranslate') return out(translatePassage(body.paras));
+    if (body.action === 'drill') return out(makeDrill(body));
+    if (body.action === 'grade') return out(gradeAnswer(body));
+    if (body.action === 'getpractice') return out(readPractice());
+    if (body.action === 'practice') {
+      var prlock = LockService.getScriptLock();
+      prlock.waitLock(20000);
+      try {
+        return out(writePractice(body.progress, body.at));
+      } finally {
+        prlock.releaseLock();
+      }
+    }
     if (body.action === 'getanswers') return out(readAnswerSets());
     if (body.action === 'bookshelf') return out(bookShelf());
     if (body.action === 'getbook') return out(getBook(body.slug));
@@ -987,6 +999,154 @@ function translatePassage(paras) {
     for (var g = 0; g < got.length; g++) out.push(got[g]);
   }
   return { ok: true, paras: out, by: aiName(key) };
+}
+
+/* ---- practice: sentences to translate, and the translation marked --------
+
+   The page keeps the lessons — what each is about and how hard — and asks
+   for a set of sentences on one; the reader translates them, one way or the
+   other, and the page asks again for each answer to be marked. Both asks go
+   to whichever model the key belongs to, the key the Vietnamese column uses. */
+
+function aiKeyOrSay() {
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty(PROP_AI);
+  return { key: key, model: props.getProperty(PROP_AI_MODEL) };
+}
+
+var NO_AI_KEY = 'No AI key is set for this sheet. Settings -> AI key on the page, '
+  + 'or EngrowDict -> Key for the Vietnamese column, in the sheet.';
+
+/** The first {...} in what the model said, read as JSON. */
+function objectFrom(text) {
+  var m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (err) { /* mended below */ }
+  try { return JSON.parse(looseJson(m[0])); } catch (err2) { return null; }
+}
+
+function drillRules() {
+  return [
+    'You write practice sentences for a Vietnamese learner of English who wants to speak',
+    'naturally in everyday and working life.',
+    'Each item is one sentence to translate, either Vietnamese to English ("vi2en") or',
+    'English to Vietnamese ("en2vi"), with a natural reference translation.',
+    'Rules:',
+    '- Sentences are things people really say in the situation of the lesson: spoken,',
+    '  natural, varied in form (questions, requests, replies, short exchanges of one line).',
+    '- Match the level: A2 short and concrete; B1 everyday with some idiom; B2 longer, with',
+    '  phrasal verbs, hedging and polite forms.',
+    '- Vietnamese is natural Vietnamese as a Vietnamese speaker would say it, not',
+    '  translated-sounding; use the right pronouns for the situation (anh/chị/em, bạn, tôi/mình).',
+    '- When study words are given, use some of them, only where they fit naturally, in the',
+    '  English side; never force a word that does not belong in the situation.',
+    '- No two items alike. No numbering, no notes.',
+    'Answer with JSON only: {"items": [{"dir": "vi2en" or "en2vi", "src": "the sentence to',
+    'translate", "ref": "a natural translation", "uses": ["study words used, if any"]}]}'
+  ].join('\n');
+}
+
+function makeDrill(b) {
+  var ai = aiKeyOrSay();
+  if (!ai.key) return { ok: false, error: NO_AI_KEY };
+  var n = Math.max(2, Math.min(12, Number(b.n) || 8));
+  var dir = b.dir === 'vi2en' || b.dir === 'en2vi' ? b.dir : 'mix';
+  var words = (b.words || []).map(flat).filter(Boolean).slice(0, 8);
+  var lesson = b.lesson || {};
+  var ask = [
+    'Lesson: ' + flat(lesson.title) + (lesson.goal ? ' — ' + flat(lesson.goal) : ''),
+    'Level: ' + (flat(lesson.level) || 'B1'),
+    'How many items: ' + n,
+    dir === 'mix' ? 'Directions: about half "vi2en" and half "en2vi", mixed in order.'
+      : 'Direction of every item: "' + dir + '".',
+    words.length ? 'Study words (use where natural): ' + words.join(', ') : 'No study words.',
+    b.avoid && b.avoid.length ? 'Do not repeat these sentences: ' + b.avoid.slice(0, 20).map(flat).join(' | ') : ''
+  ].filter(Boolean).join('\n');
+  var said = askAI(drillRules(), ask, ai.key, ai.model);
+  var got = objectFrom(said);
+  var list = got && got.items ? got.items : listFrom(said);
+  var items = [];
+  for (var i = 0; i < list.length && items.length < n; i++) {
+    var it = list[i] || {};
+    var src = flat(it.src), ref = flat(it.ref);
+    if (!src || !ref) continue;
+    items.push({ dir: it.dir === 'en2vi' ? 'en2vi' : 'vi2en', src: src, ref: ref,
+                 uses: (it.uses || []).map(flat).filter(Boolean) });
+  }
+  if (!items.length) return { ok: false, error: 'The model did not write any sentences' };
+  return { ok: true, items: items, by: aiName(ai.key) };
+}
+
+function gradeRules() {
+  return [
+    'You mark a translation by a Vietnamese learner of English, kindly but honestly.',
+    'You get the sentence to translate, its direction, a reference translation, and the',
+    'learner\'s answer. The reference is one good answer, not the only one: any answer that',
+    'says the same thing naturally is right.',
+    'Score 0-10: 10 natural and fully right; 8-9 right with a small slip or slightly',
+    'unnatural wording; 5-7 the meaning gets across but with real mistakes (grammar, wrong',
+    'word, missing part); 1-4 largely wrong or missing much; 0 empty or unrelated.',
+    'Answer with JSON only:',
+    '{"score": number, "verdict": "one short line in Vietnamese",',
+    ' "fixed": "the learner\'s answer with the fewest changes that make it right (same as',
+    '  the answer if nothing needs fixing)",',
+    ' "better": ["one or two more natural ways to say it, in the target language"],',
+    ' "notes": ["each mistake, explained in short Vietnamese: what was wrong and why"]}'
+  ].join('\n');
+}
+
+function gradeAnswer(b) {
+  var ai = aiKeyOrSay();
+  if (!ai.key) return { ok: false, error: NO_AI_KEY };
+  var src = flat(b.src), answer = flat(b.answer);
+  if (!src) return { ok: false, error: 'Which sentence is being marked?' };
+  var dir = b.dir === 'en2vi' ? 'English to Vietnamese' : 'Vietnamese to English';
+  var ask = 'Direction: ' + dir + '\nSentence: ' + src + '\nReference: ' + flat(b.ref)
+    + '\nLearner\'s answer: ' + (answer || '(empty)');
+  var got = objectFrom(askAI(gradeRules(), ask, ai.key, ai.model));
+  if (!got || got.score === undefined) return { ok: false, error: 'The model did not mark it' };
+  var score = Math.max(0, Math.min(10, Math.round(Number(got.score) || 0)));
+  return {
+    ok: true, score: score, verdict: flat(got.verdict),
+    fixed: flat(got.fixed), better: (got.better || []).map(flat).filter(Boolean).slice(0, 3),
+    notes: (got.notes || []).map(flat).filter(Boolean).slice(0, 6), by: aiName(ai.key)
+  };
+}
+
+/* What the reader has done, kept in a row of its own tab so every device
+   sees the same: the lessons and their best, and the sentences to go over
+   again. One cell of JSON and the time it was written; the later wins. */
+var PTAB = 'Practice Progress';
+
+function practiceSheet(make) {
+  var sh = book().getSheetByName(PTAB);
+  if (sh || !make) return sh;
+  sh = book().insertSheet(PTAB);
+  sh.getRange(1, 1, 1, 2).setValues([['Progress', 'Changed']]);
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1, 640);
+  return sh;
+}
+
+function readPractice() {
+  var sh = practiceSheet(false);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, progress: null, at: 0 };
+  var v = sh.getRange(2, 1, 1, 2).getDisplayValues()[0];
+  var pr = null;
+  try { pr = JSON.parse(String(v[0] || 'null')); } catch (err) { pr = null; }
+  return { ok: true, progress: pr, at: answerTime(v[1]) };
+}
+
+function writePractice(progress, at) {
+  var when = Number(at) || Date.now();
+  var sh = practiceSheet(true);
+  if (sh.getLastRow() >= 2 && answerTime(sh.getRange(2, 1, 1, 2).getDisplayValues()[0][1]) > when) {
+    return { ok: true, stale: true };
+  }
+  var text = JSON.stringify(progress || {});
+  if (text.length > 49000) return { ok: false, error: 'The progress is too long for a cell' };
+  sh.getRange(2, 1, 1, 2).setValues([[text, "'" + when]]);
+  return { ok: true };
 }
 
 /* ------------------------------------------------------ a passage of theirs */

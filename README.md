@@ -53,6 +53,31 @@ share a word or a meaning. 4, 6 or 8 pairs, from all words or only the ones
 you added; the choice is remembered. Keys: `1`–`8` the words, `a`–`h` the
 meanings, `Enter` the next round once all are matched.
 
+## Practice
+
+The **Practice** place is a course for speaking: 25 everyday situations in five
+units, A2 to B2 (greetings, small talk, at a restaurant, asking the way, meeting
+colleagues, arranging a meeting, agreeing and disagreeing, complaining politely,
+at the doctor's, a job interview, negotiating…). A lesson is eight sentences to
+translate, Vietnamese to English, English to Vietnamese, or both ways mixed.
+
+- The sentences are written for the lesson by the sheet's AI (the key the
+  Vietnamese column uses), with words from the notebook worked in where they fit
+  (the ones you added first); untick *Work in words from my notebook* for none.
+- Each answer is marked by the same AI: a score out of ten, a line saying how it
+  went, the answer put right with the fewest changes, the model answer, one or
+  two more natural ways to say it, and each mistake explained in Vietnamese.
+  `Enter` checks, `Shift+Enter` is a new line, *I don't know* shows the answer.
+- A sentence scored under 7 is kept to go over again; got 8 or more on going over
+  it, it is let go. Each lesson keeps its best and how often it was done, and the
+  sentences it has already given, so the next set is new.
+- All of it is kept in the sheet's **Practice Progress** tab and read back on
+  other devices; the later copy wins.
+
+It needs the sheet linked and unlocked, an AI key (Settings → AI key; Gemini is
+free), and the Apps Script deployed from the current `sheet-sync.gs` — an older
+deployment answers *Unknown request*, and the page says to redeploy.
+
 ## Reading passages
 
 Both builds carry the 33 passages. Open **Passages** in the top bar, pick one,

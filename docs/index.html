@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="07907c8972e9">
+<meta name="build" content="5537cf21b5a0">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -1599,6 +1599,87 @@ a.btn[hidden] { display: none; }
    Two boxes floating apart with a bar of labels above them read as three
    unrelated things. One card with a rule down it reads as what it is: the
    same text twice, and the turn between them sits on the rule. */
+/* ---- practice: translate and be marked ---- */
+.practice { max-width: 940px; margin: 0 auto; }
+.prac-title { font-family: var(--serif); font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+.prac-sub { color: var(--muted); font-size: 14.5px; max-width: 68ch; margin: 0 0 14px; line-height: 1.5; }
+.prac-need { border: 1px solid var(--flag); background: var(--flag-soft); border-radius: var(--r-m);
+  padding: 12px 16px; margin: 0 0 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.prac-need p { margin: 0; flex: 1; min-width: 240px; font-size: 14px; }
+.prac-tools { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
+.prac-tools select { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-s);
+  padding: 7px 10px; font-size: 13.5px; }
+.prac-check { font-size: 13.5px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.prac-review { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  border: 1px solid var(--term); background: var(--surface); border-radius: var(--r-m);
+  padding: 12px 16px; margin: 0 0 20px; cursor: pointer; font-size: 15px; box-shadow: var(--lift-1); }
+.prac-review:hover { box-shadow: var(--lift-2); }
+.prac-review-n { font: 600 18px var(--mono); color: var(--term); }
+.prac-unit { margin: 0 0 22px; }
+.prac-unit-h { font-size: 15px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+.prac-level { font: 500 11.5px var(--mono); color: var(--muted); background: var(--sunk);
+  border-radius: 6px; padding: 2px 7px; }
+.prac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.prac-lesson { display: flex; flex-direction: column; gap: 5px; text-align: left;
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-m);
+  padding: 12px 14px; cursor: pointer; box-shadow: var(--lift-1);
+  transition: border-color .14s ease, box-shadow .14s ease, transform .1s ease; }
+.prac-lesson:hover { border-color: var(--accent); box-shadow: var(--lift-2); }
+.prac-lesson:active { transform: translateY(1px); }
+.prac-lesson[disabled] { opacity: .5; cursor: default; box-shadow: none; }
+.pl-title { font-weight: 600; font-size: 14.5px; }
+.pl-goal { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.pl-best { margin-top: 2px; font-size: 12px; color: var(--faint); }
+.good { --sc: var(--accent); } .fair { --sc: var(--term); } .poor { --sc: var(--flag); }
+.pl-best.good, .pl-best.fair, .pl-best.poor { color: var(--sc); font-weight: 600; }
+
+.prac-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.prac-name { font-weight: 600; flex: 1; }
+.prac-count { font: 500 13px var(--mono); color: var(--muted); }
+.prac-dots { display: flex; gap: 6px; margin: 0 0 16px; }
+.prac-dots .pd { flex: 1; height: 5px; border-radius: 3px; background: var(--sunk); }
+.prac-dots .pd.good, .prac-dots .pd.fair, .prac-dots .pd.poor { background: var(--sc); }
+.prac-dots .pd.now { outline: 2px solid var(--accent); outline-offset: 1px; }
+.prac-card { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-l);
+  padding: 18px 20px; box-shadow: var(--lift-2); }
+.prac-dir { font: 500 11.5px var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.prac-src { font-family: var(--serif); font-size: 22px; line-height: 1.4; margin: 8px 0 12px; }
+.prac-hint { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.prac-hint summary { cursor: pointer; }
+.prac-hint p { margin: 6px 0 0; color: var(--ink-2); }
+.prac-in { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px;
+  border: 1px solid var(--rule); border-radius: var(--r-m); background: var(--tint);
+  padding: 10px 12px; font-size: 16px; line-height: 1.45; }
+.prac-in:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); background: var(--surface); }
+.prac-in[disabled] { color: var(--ink-2); }
+.prac-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.prac-keys { color: var(--faint); font-size: 12px; }
+.prac-wait { color: var(--muted); font-size: 14px; }
+.prac-err { color: var(--flag); font-size: 14px; }
+.prac-mark { margin-top: 14px; border: 1px solid var(--sc); border-left-width: 4px;
+  background: var(--surface); border-radius: var(--r-m); padding: 14px 18px; box-shadow: var(--lift-1); }
+.pm-top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.pm-score { font: 600 24px var(--mono); color: var(--sc); }
+.pm-verdict { font-size: 15px; font-weight: 500; }
+.pm-line { display: grid; grid-template-columns: 112px 1fr; gap: 10px; margin: 6px 0; font-size: 15px; }
+.pm-label { color: var(--muted); font-size: 12.5px; padding-top: 2px; }
+.pm-line.fixed .pm-text { color: var(--accent-hi); font-weight: 500; }
+.pm-line.ref .pm-text { font-weight: 500; }
+.pm-notes { list-style: disc; margin: 8px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.prac-end { text-align: left; }
+.pe-pct { font: 600 44px var(--mono); color: var(--sc); margin: 6px 0 0; }
+.pe-say { color: var(--muted); margin: 0 0 14px; }
+.pe-list { padding: 0; list-style: none; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pe-list li { display: flex; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--hair); padding-bottom: 8px; }
+.pe-n { font: 600 13px var(--mono); color: var(--sc); flex: none; width: 44px; }
+.pe-t { display: flex; flex-direction: column; gap: 2px; }
+.pe-src { font-size: 14.5px; }
+.pe-ref { font-size: 13.5px; color: var(--muted); }
+@media (max-width: 560px) {
+  .pm-line { grid-template-columns: 1fr; gap: 2px; }
+  .prac-src { font-size: 19px; }
+}
+
 /* ---- flashcards: words to their meanings ---- */
 .match { max-width: 900px; margin: 0 auto; }
 .match-head {
@@ -2991,6 +3072,10 @@ a.btn[hidden] { display: none; }
     host.className = "detail-inner" + (wide ? " wide" : "");
     if (view === "match") {
       host.appendChild(matchView());
+      return;
+    }
+    if (view === "practice") {
+      host.appendChild(practiceView());
       return;
     }
     if (view === "translate") {
@@ -4485,7 +4570,8 @@ a.btn[hidden] { display: none; }
               ["quiz", "Questions", "tab-questions"],
               ["book", "Books", "tab-books"],
               ["translate", "Translate", "tab-translate"],
-              ["match", "Flashcards", "tab-flashcards"]];
+              ["match", "Flashcards", "tab-flashcards"],
+              ["practice", "Practice", "tab-practice"]];
 
   /* One stroke weight, one size, drawn the way the search glass in the bar
      above them is. Anything busier reads as pasted on beside type this plain. */
@@ -4498,6 +4584,8 @@ a.btn[hidden] { display: none; }
        the lines turned into a query rather than a paragraph. */
     quiz: '<rect x="3.2" y="2.6" width="9.6" height="10.8" rx="1.6"/><path d="M6.4 6.2a1.6 1.6 0 1 1 1.9 1.6v1.1"/><path d="M8.3 11.1h.01"/>',
     // two cards, one over the other: a word and what it means
+    // a speech bubble: the place for saying things
+    practice: '<path d="M3 4.2a1.6 1.6 0 0 1 1.6-1.6h6.8A1.6 1.6 0 0 1 13 4.2v5a1.6 1.6 0 0 1-1.6 1.6H7.2L4.6 13v-2.2A1.6 1.6 0 0 1 3 9.2z"/><path d="M5.6 6h4.8M5.6 8h3"/>',
     match: '<rect x="2.4" y="4.4" width="7.6" height="9" rx="1.4"/><path d="M6 4.4V3.6a1 1 0 0 1 1-1h5.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H10"/>'
   };
 
@@ -4535,7 +4623,8 @@ a.btn[hidden] { display: none; }
         /* Going somewhere means wanting to see what is there: a list folded
            away for room while reading is in the way of the place just asked
            for, so it comes back with it. */
-        if (t[0] !== "translate" && t[0] !== "match") setListOpen(true);
+        if (t[0] !== "translate" && t[0] !== "match" && t[0] !== "practice") setListOpen(true);
+        if (t[0] === "practice") pracFetch();
         view = t[0];
         selectedRead = null;
         selectedBook = null;
@@ -4598,7 +4687,9 @@ a.btn[hidden] { display: none; }
           // not offering the place at all
           || (v === "translate" && !canTranslate())
           // a game of matching wants a handful of words with meanings to match
-          || (v === "match" && matchSource("all").length < 4);
+          || (v === "match" && matchSource("all").length < 4)
+          // it is written and marked by the sheet's AI, which the artifact copy cannot reach
+          || (v === "practice" && MODE !== "static");
       }
     }
     var addRow = document.getElementById("shelf-add");
@@ -5263,7 +5354,7 @@ a.btn[hidden] { display: none; }
   function trTo() { return trDir.split("-")[1]; }
 
   /* Places with no list beside them: what is there is the whole page. */
-  function soloView() { return view === "translate" || view === "match"; }
+  function soloView() { return view === "translate" || view === "match" || view === "practice"; }
 
   /* ---- flashcards: words matched to their meanings -------------------------
 
@@ -5478,6 +5569,488 @@ a.btn[hidden] { display: none; }
     else if (/^[a-z]$/.test(ev.key) && ev.key.charCodeAt(0) - 97 < n) { ev.preventDefault(); matchPick("m", ev.key.charCodeAt(0) - 97); }
     else if (ev.key === "Enter" && matchDone() && !(t && t.tagName === "BUTTON")) { ev.preventDefault(); newRound(); drawDetail(); }
   }, true);
+
+  /* ---- practice: speaking, by translating and being marked -----------------
+
+     A course of everyday situations, easy to harder, each a set of sentences
+     to put into English or into Vietnamese. The sentences are written for the
+     lesson by the sheet's AI, with words from the notebook worked in where
+     they fit; each answer is marked by the same AI — a score, what was wrong
+     and why, the answer put right, and better ways to say it. A sentence
+     answered badly comes back later to be tried again. What has been done is
+     kept in the sheet, so a phone and a laptop agree on it. */
+  var COURSE = [
+    { unit: "Everyday basics", level: "A2", lessons: [
+      ["greet", "Greetings and introductions", "saying hello, introducing yourself and others, asking how someone is"],
+      ["small", "Small talk", "the weather, the weekend, how things are going"],
+      ["family", "Family and friends", "talking about the people in your life"],
+      ["routine", "Daily routine", "what you do every day, times, habits"],
+      ["hobby", "Free time and hobbies", "what you like doing, how often, inviting someone along"]] },
+    { unit: "Out and about", level: "A2–B1", lessons: [
+      ["food", "At a restaurant or café", "ordering, asking about the menu, paying, small problems"],
+      ["shop", "Shopping", "prices, sizes, asking for something, returning an item"],
+      ["way", "Asking the way", "directions, how far, getting lost"],
+      ["move", "Getting around", "taxis, buses, trains, tickets, delays"],
+      ["hotel", "At a hotel", "checking in and out, asking for things, complaints"]] },
+    { unit: "At work", level: "B1", lessons: [
+      ["colleague", "Meeting colleagues", "introducing yourself at work, what your job is, the team"],
+      ["meet", "Arranging a meeting", "finding a time, moving a meeting, confirming"],
+      ["call", "Phone calls and messages", "calling, leaving a message, asking someone to repeat"],
+      ["update", "Updates on work", "progress, deadlines, problems, what comes next"],
+      ["help", "Asking for help", "asking someone to explain, check or help, and thanking them"]] },
+    { unit: "Opinions and feelings", level: "B1–B2", lessons: [
+      ["agree", "Agreeing and disagreeing", "politely agreeing, disagreeing, partly agreeing"],
+      ["suggest", "Suggestions and advice", "recommending, advising, responding to advice"],
+      ["complain", "Complaining politely", "saying something is wrong without being rude"],
+      ["sorry", "Apologising and explaining", "saying sorry, explaining what happened, making it right"],
+      ["plan", "Making plans", "inviting, accepting, declining, changing plans"]] },
+    { unit: "Bigger conversations", level: "B2", lessons: [
+      ["doctor", "At the doctor's", "symptoms, how long, advice and medicine"],
+      ["interview", "A job interview", "experience, strengths, why this job, questions to ask"],
+      ["trouble", "Travel problems", "lost luggage, missed flights, asking for a refund"],
+      ["news", "News and technology", "talking about what is happening and what you think of it"],
+      ["deal", "Negotiating", "asking for a better price or terms, finding a middle way"]] }
+  ];
+  var PRAC_KEY = "engrowdict:practice:v1";
+  var PRAC_SESS = "engrowdict:pracsess:v1";
+  var prac = null;          // the session open: { id, title, level, items, i, results, state, msg }
+  var pracBusy = false;
+
+  function lessonById(id) {
+    for (var u = 0; u < COURSE.length; u++) {
+      for (var l = 0; l < COURSE[u].lessons.length; l++) {
+        var x = COURSE[u].lessons[l];
+        if (x[0] === id) return { id: x[0], title: x[1], goal: x[2], level: COURSE[u].level };
+      }
+    }
+    return null;
+  }
+
+  function pracStore() {
+    var s;
+    try { s = JSON.parse(localStorage.getItem(PRAC_KEY) || "null"); } catch (err) { s = null; }
+    if (!s || typeof s !== "object") s = {};
+    s.lessons = s.lessons || {};
+    s.review = s.review || [];
+    s.prefs = s.prefs || {};
+    s.at = s.at || 0;
+    return s;
+  }
+  function pracSave(s, quiet) {
+    s.at = Date.now();
+    try { localStorage.setItem(PRAC_KEY, JSON.stringify(s)); } catch (err) { /* quota */ }
+    if (!quiet) pracSend(s);
+  }
+  /* Up to the sheet, quietly: what is here is newer, or it would not have been
+     written. A sheet that has a newer copy says so, and the next visit takes it. */
+  function pracSend(s) {
+    if (!canWriteSheet()) return;
+    callSheet({ action: "practice", progress: s, at: s.at }).catch(function () { /* next time */ });
+  }
+  /* Down from the sheet, when the copy there is newer than this one. */
+  function pracFetch() {
+    if (!canWriteSheet()) return;
+    callSheet({ action: "getpractice" }).then(function (res) {
+      var here = pracStore();
+      if (res.progress && res.at > here.at) {
+        res.progress.at = res.at;
+        try { localStorage.setItem(PRAC_KEY, JSON.stringify(res.progress)); } catch (err) { /* quota */ }
+        if (view === "practice" && !prac) drawDetail();
+      } else if (here.at > (res.at || 0) && (Object.keys(here.lessons).length || here.review.length)) {
+        pracSend(here);
+      }
+    }, function () { /* an older script, or offline: this device's copy stands */ });
+  }
+
+  function keepSession() {
+    try {
+      if (prac && prac.state !== "end") localStorage.setItem(PRAC_SESS, JSON.stringify(prac));
+      else localStorage.removeItem(PRAC_SESS);
+    } catch (err) { /* quota */ }
+  }
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem(PRAC_SESS) || "null"); } catch (err) { return null; }
+  }
+
+  /* Words of the reader's own to work into the sentences: the ones they added
+     first, then any from the notebook, a few at a time. */
+  function studyWords() {
+    var mine = shuffled(entries.filter(function (e) { return e.mine && e.type !== "idiom"; }));
+    var rest = shuffled(entries.filter(function (e) { return !e.mine && e.type === "word"; })).slice(0, 40);
+    return mine.concat(rest).slice(0, 6).map(function (e) { return e.word; });
+  }
+
+  function dirLabel(d) { return d === "en2vi" ? "English → Vietnamese" : "Vietnamese → English"; }
+
+  function startLesson(id) {
+    var l = lessonById(id);
+    if (!l || pracBusy) return;
+    var st = pracStore();
+    prac = { id: id, title: l.title, level: l.level, items: [], i: 0, results: [], state: "load", msg: "" };
+    drawDetail();
+    pracBusy = true;
+    var seen = (st.lessons[id] && st.lessons[id].seen) || [];
+    callSheet({ action: "drill", lesson: l, n: 8, dir: st.prefs.dir || "mix",
+                words: st.prefs.noWords ? [] : studyWords(), avoid: seen })
+      .then(function (res) {
+        if (!prac || prac.id !== id) return;
+        prac.items = res.items;
+        prac.state = "ask";
+        prac.by = res.by;
+        keepSession();
+      }, function (err) {
+        if (!prac || prac.id !== id) return;
+        prac.state = "fail";
+        prac.msg = pracWhy(err);
+      }).then(function () { pracBusy = false; if (view === "practice") drawDetail(); });
+  }
+
+  function startReview() {
+    var st = pracStore();
+    if (!st.review.length) return;
+    var items = st.review.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 8)
+      .map(function (r) { return { dir: r.dir, src: r.src, ref: r.ref, uses: [], lesson: r.lesson }; });
+    prac = { id: "review", title: "Sentences to go over again", level: "", items: items, i: 0,
+             results: [], state: "ask", msg: "" };
+    keepSession();
+    drawDetail();
+  }
+
+  function pracWhy(err) {
+    var m = String(err && err.message || err);
+    if (/unknown request/i.test(m)) return "This sheet's Apps Script is older than the page: deploy the new sheet-sync.gs (Deploy → Manage deployments → new version) and try again.";
+    if (/No AI key/i.test(m)) return "The sheet has no AI key yet. Set one in Settings → AI key (Gemini is free), then try again.";
+    return m;
+  }
+
+  function checkAnswer(answer) {
+    if (!prac || pracBusy) return;
+    var it = prac.items[prac.i];
+    prac.results[prac.i] = { answer: answer, grade: null };
+    prac.state = "mark";
+    prac.msg = "";
+    drawDetail();
+    pracBusy = true;
+    var at = prac.i, id = prac.id;
+    callSheet({ action: "grade", dir: it.dir, src: it.src, ref: it.ref, answer: answer })
+      .then(function (res) {
+        if (!prac || prac.id !== id || prac.i !== at) return;
+        prac.results[at].grade = res;
+        prac.state = "shown";
+        noteResult(it, res.score);
+        keepSession();
+      }, function (err) {
+        if (!prac || prac.id !== id || prac.i !== at) return;
+        prac.state = "ask";
+        prac.msg = pracWhy(err);
+      }).then(function () {
+        pracBusy = false;
+        if (view === "practice") {
+          drawDetail();
+          var n = document.getElementById("prac-next");
+          if (n) n.focus();
+        }
+      });
+  }
+
+  /* A sentence under 7 is kept to come back to; one gone over again and now
+     got right, 8 or more, is let go. */
+  function noteResult(it, score) {
+    var st = pracStore();
+    var k = norm(it.src);
+    var had = -1;
+    for (var i = 0; i < st.review.length; i++) if (norm(st.review[i].src) === k) { had = i; break; }
+    if (score >= 8 && had > -1) st.review.splice(had, 1);
+    else if (score < 7) {
+      if (had > -1) { st.review[had].misses = (st.review[had].misses || 1) + 1; st.review[had].at = Date.now(); }
+      else st.review.push({ dir: it.dir, src: it.src, ref: it.ref, lesson: prac.id === "review" ? it.lesson : prac.id,
+                            misses: 1, at: Date.now() });
+      if (st.review.length > 60) st.review = st.review.slice(-60);
+    }
+    pracSave(st, true);
+  }
+
+  function nextItem() {
+    if (!prac) return;
+    if (prac.i < prac.items.length - 1) { prac.i++; prac.state = "ask"; prac.msg = ""; keepSession(); drawDetail(); return; }
+    // the end: the lesson's score, kept with its best
+    var marks = prac.results.map(function (r) { return r && r.grade ? r.grade.score : 0; });
+    var pct = Math.round(10 * marks.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, marks.length));
+    var st = pracStore();
+    if (prac.id !== "review") {
+      var was = st.lessons[prac.id] || { best: 0, runs: 0, seen: [] };
+      was.best = Math.max(was.best || 0, pct);
+      was.last = pct;
+      was.runs = (was.runs || 0) + 1;
+      was.at = Date.now();
+      was.seen = (was.seen || []).concat(prac.items.map(function (x) { return x.src; })).slice(-24);
+      st.lessons[prac.id] = was;
+    }
+    pracSave(st);
+    prac.state = "end";
+    prac.pct = pct;
+    keepSession();
+    drawDetail();
+  }
+
+  function scoreClass(n) { return n >= 8 ? "good" : n >= 5 ? "fair" : "poor"; }
+
+  function practiceView() {
+    if (!prac) {
+      var kept = readSession();
+      if (kept && kept.items && kept.items.length && kept.state !== "load") {
+        prac = kept;
+        if (prac.state === "mark") prac.state = "ask";
+      }
+    }
+    return prac ? sessionView() : courseView();
+  }
+
+  function courseView() {
+    var st = pracStore();
+    var w = el("div", "practice");
+    w.id = "practice";
+    var head = el("div", "prac-head");
+    var h = el("div");
+    h.appendChild(el("h1", "prac-title", "Practice: translate and be marked"));
+    h.appendChild(el("p", "prac-sub",
+      "Everyday situations, easy to harder. Each lesson is eight sentences to put into English or into Vietnamese; "
+      + "the AI marks each one, puts it right and says why. Sentences you get wrong come back to go over again."));
+    head.appendChild(h);
+    w.appendChild(head);
+
+    if (!canWriteSheet()) {
+      var need = el("div", "prac-need");
+      need.appendChild(el("p", null, "Practice writes its sentences and marks your answers with the sheet's AI, "
+        + "so it needs the sheet's Web App link and passcode, and an AI key."));
+      var go = el("button", "btn btn-primary", "Open Settings");
+      go.type = "button";
+      go.addEventListener("click", function () { openSettings(); });
+      need.appendChild(go);
+      w.appendChild(need);
+    }
+
+    var tools = el("div", "prac-tools");
+    var dir = el("select");
+    dir.id = "prac-dir";
+    dir.setAttribute("aria-label", "Which way to translate");
+    [["mix", "Both ways"], ["vi2en", "Vietnamese → English"], ["en2vi", "English → Vietnamese"]].forEach(function (o) {
+      var op = el("option", null, o[1]);
+      op.value = o[0];
+      dir.appendChild(op);
+    });
+    dir.value = st.prefs.dir || "mix";
+    dir.addEventListener("change", function () { var s = pracStore(); s.prefs.dir = dir.value; pracSave(s); });
+    tools.appendChild(dir);
+    var wl = el("label", "prac-check");
+    var wc = el("input");
+    wc.type = "checkbox";
+    wc.id = "prac-words";
+    wc.checked = !st.prefs.noWords;
+    wc.addEventListener("change", function () { var s = pracStore(); s.prefs.noWords = !wc.checked; pracSave(s); });
+    wl.appendChild(wc);
+    wl.appendChild(document.createTextNode(" Work in words from my notebook"));
+    tools.appendChild(wl);
+    w.appendChild(tools);
+
+    if (st.review.length) {
+      var rv = el("button", "prac-review");
+      rv.type = "button";
+      rv.id = "prac-review";
+      rv.appendChild(el("span", "prac-review-n", String(st.review.length)));
+      rv.appendChild(el("span", null, st.review.length === 1 ? "sentence to go over again" : "sentences to go over again"));
+      rv.disabled = !canWriteSheet();
+      rv.addEventListener("click", startReview);
+      w.appendChild(rv);
+    }
+
+    COURSE.forEach(function (u) {
+      var sec = el("section", "prac-unit");
+      var uh = el("h2", "prac-unit-h", u.unit);
+      uh.appendChild(el("span", "prac-level", u.level));
+      sec.appendChild(uh);
+      var grid = el("div", "prac-grid");
+      u.lessons.forEach(function (x) {
+        var b = el("button", "prac-lesson");
+        b.type = "button";
+        b.id = "lesson-" + x[0];
+        b.disabled = !canWriteSheet();
+        b.appendChild(el("span", "pl-title", x[1]));
+        b.appendChild(el("span", "pl-goal", x[2]));
+        var rec = st.lessons[x[0]];
+        var badge = el("span", "pl-best" + (rec ? " " + scoreClass(rec.best / 10) : ""),
+          rec ? "Best " + rec.best + "% · " + plural(rec.runs, "time", "times") : "Not tried yet");
+        b.appendChild(badge);
+        b.addEventListener("click", function () { startLesson(x[0]); });
+        grid.appendChild(b);
+      });
+      sec.appendChild(grid);
+      w.appendChild(sec);
+    });
+    return w;
+  }
+
+  function sessionView() {
+    var w = el("div", "practice prac-session");
+    w.id = "practice";
+    var bar = el("div", "prac-bar");
+    var back = el("button", "btn btn-quiet", "← Lessons");
+    back.type = "button";
+    back.id = "prac-back";
+    back.addEventListener("click", function () { prac = null; keepSession(); drawDetail(); });
+    bar.appendChild(back);
+    bar.appendChild(el("span", "prac-name", prac.title + (prac.level ? " · " + prac.level : "")));
+    if (prac.items.length && prac.state !== "end") {
+      bar.appendChild(el("span", "prac-count", (prac.i + 1) + " / " + prac.items.length));
+    }
+    w.appendChild(bar);
+    if (prac.items.length && prac.state !== "end") {
+      var dots = el("div", "prac-dots");
+      prac.items.forEach(function (_, i) {
+        var r = prac.results[i], d = el("span", "pd");
+        if (r && r.grade) d.classList.add(scoreClass(r.grade.score));
+        if (i === prac.i) d.classList.add("now");
+        dots.appendChild(d);
+      });
+      w.appendChild(dots);
+    }
+
+    if (prac.state === "load") {
+      w.appendChild(el("p", "prac-wait", "Writing the sentences for this lesson…"));
+      return w;
+    }
+    if (prac.state === "fail") {
+      w.appendChild(el("p", "prac-err", prac.msg));
+      var again = el("button", "btn", "Try again");
+      again.type = "button";
+      again.addEventListener("click", function () { startLesson(prac.id); });
+      w.appendChild(again);
+      return w;
+    }
+    if (prac.state === "end") return endView(w);
+
+    var it = prac.items[prac.i];
+    var res = prac.results[prac.i];
+    var card = el("div", "prac-card");
+    card.appendChild(el("span", "prac-dir", dirLabel(it.dir)));
+    var src = el("p", "prac-src", it.src);
+    src.id = "prac-src";
+    src.lang = it.dir === "en2vi" ? "en" : "vi";
+    card.appendChild(src);
+    if (it.uses && it.uses.length && it.dir === "vi2en") {
+      var hint = el("details", "prac-hint");
+      hint.appendChild(el("summary", null, "Hint: words to use"));
+      hint.appendChild(el("p", null, it.uses.join(" · ")));
+      card.appendChild(hint);
+    }
+    var ta = el("textarea", "prac-in");
+    ta.id = "prac-in";
+    ta.rows = 2;
+    ta.placeholder = it.dir === "en2vi" ? "Dịch sang tiếng Việt…" : "Translate into English…";
+    ta.lang = it.dir === "en2vi" ? "vi" : "en";
+    ta.value = res ? res.answer : "";
+    ta.disabled = prac.state !== "ask";
+    ta.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); if (ta.value.trim()) checkAnswer(ta.value.trim()); }
+    });
+    card.appendChild(ta);
+
+    var row = el("div", "prac-row");
+    if (prac.state === "ask") {
+      var chk = el("button", "btn btn-primary", "Check");
+      chk.type = "button";
+      chk.id = "prac-check";
+      chk.addEventListener("click", function () { if (ta.value.trim()) checkAnswer(ta.value.trim()); });
+      row.appendChild(chk);
+      var skip = el("button", "btn btn-quiet", "I don't know");
+      skip.type = "button";
+      skip.id = "prac-skip";
+      skip.addEventListener("click", function () { checkAnswer(""); });
+      row.appendChild(skip);
+      row.appendChild(el("span", "prac-keys", "Enter checks · Shift+Enter a new line"));
+    } else if (prac.state === "mark") {
+      row.appendChild(el("span", "prac-wait", "Marking…"));
+    }
+    card.appendChild(row);
+    if (prac.msg) card.appendChild(el("p", "prac-err", prac.msg));
+    w.appendChild(card);
+
+    if (prac.state === "shown" && res && res.grade) w.appendChild(markView(it, res));
+    if (prac.state === "ask") setTimeout(function () { var t = document.getElementById("prac-in"); if (t) t.focus(); }, 0);
+    return w;
+  }
+
+  function markView(it, res) {
+    var g = res.grade;
+    var box = el("div", "prac-mark " + scoreClass(g.score));
+    box.id = "prac-mark";
+    var top = el("div", "pm-top");
+    top.appendChild(el("span", "pm-score", g.score + "/10"));
+    top.appendChild(el("span", "pm-verdict", g.verdict || ""));
+    box.appendChild(top);
+    function line(label, text, cls) {
+      if (!text) return;
+      var p = el("p", "pm-line " + (cls || ""));
+      p.appendChild(el("span", "pm-label", label));
+      p.appendChild(el("span", "pm-text", text));
+      box.appendChild(p);
+    }
+    if (res.answer && g.fixed && norm(g.fixed) !== norm(res.answer)) line("Put right", g.fixed, "fixed");
+    line("Model answer", it.ref, "ref");
+    if (g.better && g.better.length) line("Also natural", g.better.join("  ·  "), "better");
+    if (g.notes && g.notes.length) {
+      var ul = el("ul", "pm-notes");
+      g.notes.forEach(function (n) { ul.appendChild(el("li", null, n)); });
+      box.appendChild(ul);
+    }
+    var next = el("button", "btn btn-primary", prac.i < prac.items.length - 1 ? "Next sentence →" : "See how it went");
+    next.type = "button";
+    next.id = "prac-next";
+    next.addEventListener("click", nextItem);
+    var row = el("div", "prac-row");
+    row.appendChild(next);
+    row.appendChild(el("span", "prac-keys", "Enter"));
+    box.appendChild(row);
+    return box;
+  }
+
+  function endView(w) {
+    var sum = el("div", "prac-end");
+    sum.id = "prac-end";
+    sum.appendChild(el("p", "pe-pct " + scoreClass(prac.pct / 10), prac.pct + "%"));
+    var got = prac.results.filter(function (r) { return r && r.grade && r.grade.score >= 8; }).length;
+    sum.appendChild(el("p", "pe-say", got + " of " + prac.items.length + " right or nearly"
+      + (prac.id === "review" ? "" : " · best on this lesson " + ((pracStore().lessons[prac.id] || {}).best || prac.pct) + "%")));
+    var ol = el("ol", "pe-list");
+    prac.items.forEach(function (it, i) {
+      var r = prac.results[i], li = el("li");
+      var n = r && r.grade ? r.grade.score : 0;
+      li.appendChild(el("span", "pe-n " + scoreClass(n), n + "/10"));
+      var t = el("span", "pe-t");
+      t.appendChild(el("span", "pe-src", it.src));
+      t.appendChild(el("span", "pe-ref", it.ref));
+      li.appendChild(t);
+      ol.appendChild(li);
+    });
+    sum.appendChild(ol);
+    var row = el("div", "prac-row");
+    if (prac.id !== "review") {
+      var again = el("button", "btn btn-primary", "New sentences, same lesson");
+      again.type = "button";
+      again.id = "prac-again";
+      var id = prac.id;
+      again.addEventListener("click", function () { startLesson(id); });
+      row.appendChild(again);
+    }
+    var home = el("button", "btn", "Back to the lessons");
+    home.type = "button";
+    home.id = "prac-home";
+    home.addEventListener("click", function () { prac = null; keepSession(); drawDetail(); });
+    row.appendChild(home);
+    sum.appendChild(row);
+    w.appendChild(sum);
+    return w;
+  }
 
   function canTranslate() {
     return MODE === "static" && typeof fetch === "function";
