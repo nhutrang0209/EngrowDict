@@ -1578,6 +1578,59 @@ a.btn[hidden] { display: none; }
    Two boxes floating apart with a bar of labels above them read as three
    unrelated things. One card with a rule down it reads as what it is: the
    same text twice, and the turn between them sits on the rule. */
+/* ---- flashcards: words to their meanings ---- */
+.match { max-width: 900px; margin: 0 auto; }
+.match-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 6px;
+}
+.match-title { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0; }
+.match-tools { display: flex; gap: 8px; align-items: center; }
+.match-tools select {
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-s);
+  padding: 7px 10px; font-size: 13.5px;
+}
+.match-score { color: var(--muted); font-size: 14px; min-height: 36px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+.match-board { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
+.match-col { display: flex; flex-direction: column; gap: 10px; }
+.mcard {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  min-height: 52px; padding: 10px 14px;
+  border: 1px solid var(--rule); border-radius: var(--r-m);
+  background: var(--surface); box-shadow: var(--lift-1); cursor: pointer;
+  font-size: 15.5px; line-height: 1.3;
+  transition: background .14s ease, border-color .14s ease, box-shadow .14s ease, opacity .3s ease, transform .1s ease;
+}
+.mcard:hover { border-color: var(--muted); }
+.mcard:active { transform: translateY(1px); }
+.mcard .mkey {
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--sunk); color: var(--muted); font: 500 12px var(--mono);
+}
+.mcard .mtext { flex: 1; min-width: 0; }
+.match-col:first-child .mtext { font-weight: 600; }
+.mcard .mpos { color: var(--faint); font-size: 12.5px; font-style: italic; }
+.mcard.on { border-color: var(--accent); box-shadow: var(--ring), var(--lift-1); background: var(--accent-soft); }
+.mcard.on .mkey { background: var(--accent); color: var(--on-accent); }
+.mcard.bad { border-color: var(--flag); background: var(--flag-soft); animation: mshake .32s ease; }
+.mcard.ok, .mcard.ok:hover { opacity: .38; border-color: var(--rule); background: var(--tint);
+  box-shadow: none; cursor: default; }
+.mcard.ok .mtext { text-decoration: line-through; text-decoration-color: var(--faint); }
+.match-hint, .match-empty { color: var(--faint); font-size: 12.5px; margin-top: 18px; }
+@keyframes mshake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) { .mcard.bad { animation: none; } }
+@media (max-width: 560px) {
+  .match-board { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mcard { font-size: 14px; padding: 8px 10px; gap: 7px; }
+  .mcard .mkey { display: none; }
+}
+
 .translate { max-width: 1180px; margin: 0 auto; }
 .tr-card {
   position: relative;

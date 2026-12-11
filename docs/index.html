@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="e8a13312efa1">
+<meta name="build" content="07907c8972e9">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -1599,6 +1599,59 @@ a.btn[hidden] { display: none; }
    Two boxes floating apart with a bar of labels above them read as three
    unrelated things. One card with a rule down it reads as what it is: the
    same text twice, and the turn between them sits on the rule. */
+/* ---- flashcards: words to their meanings ---- */
+.match { max-width: 900px; margin: 0 auto; }
+.match-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 6px;
+}
+.match-title { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0; }
+.match-tools { display: flex; gap: 8px; align-items: center; }
+.match-tools select {
+  border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r-s);
+  padding: 7px 10px; font-size: 13.5px;
+}
+.match-score { color: var(--muted); font-size: 14px; min-height: 36px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+.match-board { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
+.match-col { display: flex; flex-direction: column; gap: 10px; }
+.mcard {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  min-height: 52px; padding: 10px 14px;
+  border: 1px solid var(--rule); border-radius: var(--r-m);
+  background: var(--surface); box-shadow: var(--lift-1); cursor: pointer;
+  font-size: 15.5px; line-height: 1.3;
+  transition: background .14s ease, border-color .14s ease, box-shadow .14s ease, opacity .3s ease, transform .1s ease;
+}
+.mcard:hover { border-color: var(--muted); }
+.mcard:active { transform: translateY(1px); }
+.mcard .mkey {
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--sunk); color: var(--muted); font: 500 12px var(--mono);
+}
+.mcard .mtext { flex: 1; min-width: 0; }
+.match-col:first-child .mtext { font-weight: 600; }
+.mcard .mpos { color: var(--faint); font-size: 12.5px; font-style: italic; }
+.mcard.on { border-color: var(--accent); box-shadow: var(--ring), var(--lift-1); background: var(--accent-soft); }
+.mcard.on .mkey { background: var(--accent); color: var(--on-accent); }
+.mcard.bad { border-color: var(--flag); background: var(--flag-soft); animation: mshake .32s ease; }
+.mcard.ok, .mcard.ok:hover { opacity: .38; border-color: var(--rule); background: var(--tint);
+  box-shadow: none; cursor: default; }
+.mcard.ok .mtext { text-decoration: line-through; text-decoration-color: var(--faint); }
+.match-hint, .match-empty { color: var(--faint); font-size: 12.5px; margin-top: 18px; }
+@keyframes mshake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) { .mcard.bad { animation: none; } }
+@media (max-width: 560px) {
+  .match-board { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mcard { font-size: 14px; padding: 8px 10px; gap: 7px; }
+  .mcard .mkey { display: none; }
+}
+
 .translate { max-width: 1180px; margin: 0 auto; }
 .tr-card {
   position: relative;
@@ -2662,7 +2715,7 @@ a.btn[hidden] { display: none; }
     if (view === "quiz") return READINGS.filter(hasQuiz);
     if (view === "read") return READINGS;
     if (view === "book") return BOOKS;
-    if (view === "translate") return [];      // nothing here is a list of things
+    if (soloView()) return [];                // nothing here is a list of things
     if (kindFilter === "all") return entries;
     return entries.filter(function (e) {
       return kindFilter === "mine" ? !!e.mine : e.type === kindFilter;
@@ -2934,8 +2987,12 @@ a.btn[hidden] { display: none; }
     // a passage runs the full width; an entry keeps a narrower measure
     var wide = (onPassage() && selectedRead)
       || (view === "book" && selectedBook && openChapter)
-      || view === "translate";
+      || soloView();
     host.className = "detail-inner" + (wide ? " wide" : "");
+    if (view === "match") {
+      host.appendChild(matchView());
+      return;
+    }
     if (view === "translate") {
       host.appendChild(translateView());
       paintTranslation();      // it fills nodes by id, so only once they are in
@@ -4427,7 +4484,8 @@ a.btn[hidden] { display: none; }
               ["read", "Passages", "tab-passages"],
               ["quiz", "Questions", "tab-questions"],
               ["book", "Books", "tab-books"],
-              ["translate", "Translate", "tab-translate"]];
+              ["translate", "Translate", "tab-translate"],
+              ["match", "Flashcards", "tab-flashcards"]];
 
   /* One stroke weight, one size, drawn the way the search glass in the bar
      above them is. Anything busier reads as pasted on beside type this plain. */
@@ -4438,7 +4496,9 @@ a.btn[hidden] { display: none; }
     translate: '<circle cx="8" cy="8" r="5.4"/><path d="M2.7 8h10.6"/><path d="M8 2.6c1.5 1.6 2.3 3.5 2.3 5.4S9.5 12 8 13.4C6.5 12 5.7 9.9 5.7 8s.8-3.8 2.3-5.4z"/>',
     /* A sheet with a question on it: the same page the passages wear, with
        the lines turned into a query rather than a paragraph. */
-    quiz: '<rect x="3.2" y="2.6" width="9.6" height="10.8" rx="1.6"/><path d="M6.4 6.2a1.6 1.6 0 1 1 1.9 1.6v1.1"/><path d="M8.3 11.1h.01"/>'
+    quiz: '<rect x="3.2" y="2.6" width="9.6" height="10.8" rx="1.6"/><path d="M6.4 6.2a1.6 1.6 0 1 1 1.9 1.6v1.1"/><path d="M8.3 11.1h.01"/>',
+    // two cards, one over the other: a word and what it means
+    match: '<rect x="2.4" y="4.4" width="7.6" height="9" rx="1.4"/><path d="M6 4.4V3.6a1 1 0 0 1 1-1h5.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H10"/>'
   };
 
   /* The places to be, down the side rather than across the top: the bar was
@@ -4475,7 +4535,7 @@ a.btn[hidden] { display: none; }
         /* Going somewhere means wanting to see what is there: a list folded
            away for room while reading is in the way of the place just asked
            for, so it comes back with it. */
-        if (t[0] !== "translate") setListOpen(true);
+        if (t[0] !== "translate" && t[0] !== "match") setListOpen(true);
         view = t[0];
         selectedRead = null;
         selectedBook = null;
@@ -4536,15 +4596,17 @@ a.btn[hidden] { display: none; }
           || (v === "book" && !BOOKS.length && !canAddBooks())
           // the artifact copy has no way out to a translator, so it says so by
           // not offering the place at all
-          || (v === "translate" && !canTranslate());
+          || (v === "translate" && !canTranslate())
+          // a game of matching wants a handful of words with meanings to match
+          || (v === "match" && matchSource("all").length < 4);
       }
     }
     var addRow = document.getElementById("shelf-add");
     if (addRow) addRow.hidden = view !== "book" || !canAddBooks();
     var pubRow = document.getElementById("book-pub-row");
     if (pubRow) pubRow.hidden = !!(addRow && addRow.hidden) || !canPublishBooks();
-    document.body.dataset.solo = view === "translate" ? "on" : "off";
-    if (searchBox) searchBox.hidden = view === "translate";
+    document.body.dataset.solo = soloView() ? "on" : "off";
+    if (searchBox) searchBox.hidden = soloView();
     if (qInput) {
       qInput.placeholder = onPassage() ? "Search by name or by a word inside…"
         : view === "book" ? "Search by title or author…"
@@ -5199,6 +5261,223 @@ a.btn[hidden] { display: none; }
 
   function trFrom() { return trDir.split("-")[0]; }
   function trTo() { return trDir.split("-")[1]; }
+
+  /* Places with no list beside them: what is there is the whole page. */
+  function soloView() { return view === "translate" || view === "match"; }
+
+  /* ---- flashcards: words matched to their meanings -------------------------
+
+     A handful of words down one side, what they mean down the other, shuffled;
+     a word and then its meaning, or the other way round, and the pair is put
+     away. One meaning a word, chosen at random from its senses, and cut down to
+     the first of the things it says — "đạt được", not "đạt được, giành được,
+     mua được (doanh nghiệp…)" — because a matching game is read at a glance,
+     and two long meanings side by side are matched by their length. */
+  var MATCH_KEY = "engrowdict:match:v1";
+  var match = null;   // { pairs, right, done, pick, misses, bad }
+
+  function matchPrefs() {
+    try { return JSON.parse(localStorage.getItem(MATCH_KEY) || "{}") || {}; }
+    catch (err) { return {}; }
+  }
+  function keepMatchPrefs(p) {
+    try { localStorage.setItem(MATCH_KEY, JSON.stringify(p)); } catch (err) { /* private mode */ }
+  }
+
+  /* The first thing a Vietnamese meaning says: what is in brackets taken out,
+     and cut at the first comma, semicolon or slash. */
+  function shortMeaning(vi) {
+    var t = String(vi || "").replace(/\([^)]*\)?/g, " ").replace(/\[[^\]]*\]?/g, " ");
+    t = t.split(/[;,\/]|\s[-–—]\s/)[0].replace(/\s+/g, " ").trim();
+    if (t.length > 42) t = t.slice(0, 42).replace(/\s+\S*$/, "") + "…";
+    return t;
+  }
+
+  function matchSource(from) {
+    return entries.filter(function (e) {
+      if (from === "mine" && !e.mine) return false;
+      return (e.senses || []).some(function (x) { return shortMeaning(x.vi); });
+    });
+  }
+
+  function shuffled(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function newRound() {
+    var prefs = matchPrefs();
+    var from = prefs.from === "mine" && matchSource("mine").length >= 4 ? "mine" : "all";
+    var n = [4, 6, 8].indexOf(prefs.n) > -1 ? prefs.n : 6;
+    var src = matchSource(from);
+    var pairs = [], words = {}, means = {};
+    /* Drawn at random until there are enough, no word twice and no meaning
+       twice: two cards that both say "lớn" cannot be told apart. */
+    for (var tries = 0; pairs.length < n && tries < n * 40; tries++) {
+      var e = src[Math.floor(Math.random() * src.length)];
+      if (!e || words[norm(e.word)]) continue;
+      var opts = (e.senses || []).map(function (x) { return shortMeaning(x.vi); }).filter(Boolean);
+      var vi = opts[Math.floor(Math.random() * opts.length)];
+      if (!vi || means[norm(vi)]) continue;
+      words[norm(e.word)] = means[norm(vi)] = true;
+      pairs.push({ id: e.id, word: e.word, pos: e.pos || "", vi: vi });
+    }
+    match = { from: from, n: n, pairs: pairs, right: shuffled(pairs.map(function (_, i) { return i; })),
+              done: {}, pick: null, misses: 0, bad: null };
+  }
+
+  function matchDone() {
+    return match && match.pairs.length && match.pairs.every(function (_, i) { return match.done[i]; });
+  }
+
+  /* A card chosen: the first of a pair is held; the second either completes
+     it or is a miss, shown for a moment on both. */
+  function matchPick(side, i) {
+    if (!match || match.done[i] && side === "w") return;
+    if (side === "m" && match.done[match.right[i]]) return;
+    var p = match.pick;
+    if (!p || p.side === side) { match.pick = (p && p.side === side && p.i === i) ? null : { side: side, i: i }; paintMatch(); return; }
+    var w = side === "w" ? i : p.i, m = side === "m" ? i : p.i;
+    match.pick = null;
+    if (match.right[m] === w) match.done[w] = true;
+    else {
+      match.misses++;
+      match.bad = { w: w, m: m };
+      setTimeout(function () { if (match) { match.bad = null; paintMatch(); } }, 650);
+    }
+    paintMatch();
+    if (matchDone()) {
+      var next = document.getElementById("match-next");
+      if (next) next.focus();
+    }
+  }
+
+  function matchView() {
+    if (!match) newRound();
+    var w = el("div", "match");
+    w.id = "match";
+    var head = el("div", "match-head");
+    head.appendChild(el("h1", "match-title", "Match each word to its meaning"));
+
+    var tools = el("div", "match-tools");
+    var from = el("select");
+    from.id = "match-from";
+    from.setAttribute("aria-label", "Which words");
+    [["all", "All words"], ["mine", "My words"]].forEach(function (o) {
+      if (o[0] === "mine" && matchSource("mine").length < 4) return;
+      var op = el("option", null, o[1]);
+      op.value = o[0];
+      from.appendChild(op);
+    });
+    from.value = match.from;
+    var size = el("select");
+    size.id = "match-n";
+    size.setAttribute("aria-label", "How many pairs");
+    [4, 6, 8].forEach(function (k) {
+      var op = el("option", null, k + " pairs");
+      op.value = String(k);
+      size.appendChild(op);
+    });
+    size.value = String(match.n);
+    function choose() {
+      var p = matchPrefs();
+      p.from = from.value; p.n = Number(size.value);
+      keepMatchPrefs(p);
+      newRound();
+      drawDetail();
+    }
+    from.addEventListener("change", choose);
+    size.addEventListener("change", choose);
+    var again = el("button", "btn", "New round");
+    again.type = "button";
+    again.id = "match-new";
+    again.addEventListener("click", function () { newRound(); drawDetail(); });
+    tools.appendChild(from);
+    tools.appendChild(size);
+    tools.appendChild(again);
+    head.appendChild(tools);
+    w.appendChild(head);
+
+    var score = el("p", "match-score");
+    score.id = "match-score";
+    score.setAttribute("aria-live", "polite");
+    w.appendChild(score);
+    var board = el("div", "match-board");
+    board.id = "match-board";
+    w.appendChild(board);
+    w.appendChild(el("p", "match-hint",
+      "Click a word, then its meaning — or the meaning first. Keys: 1–" + match.pairs.length
+      + " the words, a–" + String.fromCharCode(96 + match.pairs.length) + " the meanings, Enter a new round when all are matched."));
+    setTimeout(paintMatch, 0);
+    return w;
+  }
+
+  function paintMatch() {
+    var board = document.getElementById("match-board");
+    var score = document.getElementById("match-score");
+    if (!board || !match) return;
+    board.textContent = "";
+    if (match.pairs.length < 2) {
+      board.appendChild(el("p", "match-empty", "Not enough words with a Vietnamese meaning to make a round."));
+      return;
+    }
+    var left = el("div", "match-col"), right = el("div", "match-col");
+    function card(side, i, label, sub, done, key) {
+      var b = el("button", "mcard");
+      b.type = "button";
+      b.id = "m" + side + i;
+      var picked = match.pick && match.pick.side === side && match.pick.i === i;
+      var bad = match.bad && (side === "w" ? match.bad.w === i : match.bad.m === i);
+      if (done) b.classList.add("ok");
+      if (picked) b.classList.add("on");
+      if (bad) b.classList.add("bad");
+      b.disabled = !!done;
+      b.setAttribute("aria-pressed", String(!!picked));
+      b.appendChild(el("span", "mkey", key));
+      b.appendChild(el("span", "mtext", label));
+      if (sub) b.appendChild(el("span", "mpos", sub));
+      b.addEventListener("click", function () { matchPick(side, i); });
+      return b;
+    }
+    match.pairs.forEach(function (p, i) {
+      left.appendChild(card("w", i, p.word, p.pos ? p.pos + "." : "", match.done[i], String(i + 1)));
+    });
+    match.right.forEach(function (pi, i) {
+      right.appendChild(card("m", i, match.pairs[pi].vi, "", match.done[pi], String.fromCharCode(97 + i)));
+    });
+    board.appendChild(left);
+    board.appendChild(right);
+    var got = Object.keys(match.done).length;
+    score.textContent = "";
+    if (matchDone()) {
+      score.appendChild(document.createTextNode(match.misses
+        ? "All matched, with " + plural(match.misses, "miss", "misses") + ". "
+        : "All matched, not one miss. "));
+      var next = el("button", "btn btn-primary", "Next round");
+      next.type = "button";
+      next.id = "match-next";
+      next.addEventListener("click", function () { newRound(); drawDetail(); });
+      score.appendChild(next);
+    } else {
+      score.textContent = got + " of " + match.pairs.length + " matched"
+        + (match.misses ? " · " + plural(match.misses, "miss", "misses") : "");
+    }
+  }
+
+  /* 1–8 the words, a–h the meanings, Enter the next round once it is done. */
+  document.addEventListener("keydown", function (ev) {
+    if (view !== "match" || !match || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var t = ev.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    var n = match.pairs.length;
+    if (/^[1-9]$/.test(ev.key) && Number(ev.key) <= n) { ev.preventDefault(); matchPick("w", Number(ev.key) - 1); }
+    else if (/^[a-z]$/.test(ev.key) && ev.key.charCodeAt(0) - 97 < n) { ev.preventDefault(); matchPick("m", ev.key.charCodeAt(0) - 97); }
+    else if (ev.key === "Enter" && matchDone() && !(t && t.tagName === "BUTTON")) { ev.preventDefault(); newRound(); drawDetail(); }
+  }, true);
 
   function canTranslate() {
     return MODE === "static" && typeof fetch === "function";
@@ -12305,7 +12584,7 @@ a.btn[hidden] { display: none; }
       box.appendChild(document.createTextNode(plural(hits.length, "book", "books")));
       return;
     }
-    if (view === "translate") return;
+    if (soloView()) return;
     box.appendChild(document.createTextNode(plural(hits.length, "entry", "entries")));
     box.appendChild(el("span", "dot", "·"));
     box.appendChild(document.createTextNode(fmt(senseCount(hits)) + " senses"));
@@ -12358,7 +12637,7 @@ a.btn[hidden] { display: none; }
     if (add) {
       // the passages are a place words are read, not a place words are kept:
       // what is added there is a passage
-      add.hidden = !canWrite || view === "translate";
+      add.hidden = !canWrite || soloView();
       add.textContent = !mayAdd() ? "Unlock to add"
         : view === "quiz" ? "+ Add questions"
         : view === "read" ? "+ Add passage" : "+ Add word";
@@ -12765,7 +13044,7 @@ a.btn[hidden] { display: none; }
        it, so there it changes nothing. */
     qInput.addEventListener("input", function () {
       query = qInput.value;
-      if (query.trim() && narrowScreen() && view !== "translate"
+      if (query.trim() && narrowScreen() && !soloView()
         && document.body.dataset.view === "detail") {
         document.body.dataset.view = "list";
         showTop();

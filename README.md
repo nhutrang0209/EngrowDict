@@ -41,6 +41,18 @@ browser.
 A passage runs the full width of the column, capped at 1400px so the lines do not
 run away on a very large screen. Dictionary entries keep a narrower measure.
 
+## Flashcards
+
+The **Flashcards** place on the rail is a matching game: words down one side,
+their meanings down the other, shuffled. Click a word and then its meaning (or
+the meaning first); a right pair is put away, a wrong one counts as a miss.
+Each word gets one meaning, chosen at random from its senses and cut to the
+first thing it says (brackets dropped, cut at the first comma or semicolon), so
+"đạt được, giành được, mua được" plays as "đạt được". No two cards in a round
+share a word or a meaning. 4, 6 or 8 pairs, from all words or only the ones
+you added; the choice is remembered. Keys: `1`–`8` the words, `a`–`h` the
+meanings, `Enter` the next round once all are matched.
+
 ## Reading passages
 
 Both builds carry the 33 passages. Open **Passages** in the top bar, pick one,
