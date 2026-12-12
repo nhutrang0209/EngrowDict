@@ -57,6 +57,25 @@ const ITEMS = [
                        n: 2, dir: 'mix', words: ['acquire', 'delighted'] });
   ok('drill: the model writes sentences for the lesson', drill.ok && drill.items.length === 2
      && drill.items[0].dir === 'vi2en' && drill.items[1].ref === 'Dạo này bạn thế nào?', JSON.stringify(drill).slice(0, 120));
+  const shapes = [
+    ['a bare list', JSON.stringify(ITEMS)],
+    ['in a code fence', '```json\n' + JSON.stringify({ items: ITEMS }) + '\n```'],
+    ['under another name', JSON.stringify({ sentences: ITEMS })],
+    ['other field names', JSON.stringify({ items: [
+      { direction: 'Vietnamese to English', sentence: ITEMS[0].src, translation: ITEMS[0].ref },
+      { direction: 'en2vi', en: ITEMS[1].src, vi: ITEMS[1].ref }] })],
+  ];
+  for (const [what, text] of shapes) {
+    said = text;
+    const d = post({ action: 'drill', lesson: { title: 'Greetings', level: 'A2' }, n: 2, dir: 'mix' });
+    ok('  read when the model answers ' + what, d.ok && d.items.length === 2 && d.items[0].src === ITEMS[0].src
+       && d.items[1].dir === 'en2vi' && d.items[1].ref === ITEMS[1].ref, JSON.stringify(d).slice(0, 160));
+  }
+  said = 'Sorry, I cannot help with that.';
+  const blank = post({ action: 'drill', lesson: { title: 'Greetings', level: 'A2' }, n: 2 });
+  ok('  nothing readable: it says what the model did say', !blank.ok && /Sorry, I cannot help/.test(blank.error), blank.error);
+  said = JSON.stringify({ items: ITEMS });
+  post({ action: 'drill', lesson: { title: 'Greetings', goal: 'saying hello', level: 'A2' }, n: 2, dir: 'mix', words: ['acquire', 'delighted'] });
   const ask1 = JSON.stringify(asked[asked.length - 1]);
   ok('  told the lesson, its level, which way, and the words to work in',
      /Greetings/.test(ask1) && /A2/.test(ask1) && /half/.test(ask1) && /acquire, delighted/.test(ask1));

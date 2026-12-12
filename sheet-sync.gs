@@ -1063,18 +1063,53 @@ function makeDrill(b) {
     b.avoid && b.avoid.length ? 'Do not repeat these sentences: ' + b.avoid.slice(0, 20).map(flat).join(' | ') : ''
   ].filter(Boolean).join('\n');
   var said = askAI(drillRules(), ask, ai.key, ai.model);
-  var got = objectFrom(said);
-  var list = got && got.items ? got.items : listFrom(said);
-  var items = [];
-  for (var i = 0; i < list.length && items.length < n; i++) {
-    var it = list[i] || {};
-    var src = flat(it.src), ref = flat(it.ref);
-    if (!src || !ref) continue;
-    items.push({ dir: it.dir === 'en2vi' ? 'en2vi' : 'vi2en', src: src, ref: ref,
-                 uses: (it.uses || []).map(flat).filter(Boolean) });
+  var items = drillItems(said, dir).slice(0, n);
+  if (!items.length) {
+    return { ok: false, error: aiName(ai.key) + ' did not write any sentences that could be read. It said: '
+      + (String(said).replace(/\s+/g, ' ').trim().slice(0, 160) || '(nothing)') };
   }
-  if (!items.length) return { ok: false, error: 'The model did not write any sentences' };
   return { ok: true, items: items, by: aiName(ai.key) };
+}
+
+/* The items in whatever shape the model chose: {"items": [...]} as asked, a
+   bare list, the list under another name, and each item's fields under the
+   names a model reaches for instead (sentence, translation, vi, en ...). */
+function drillItems(said, dir) {
+  var text = String(said).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+  var list = null, got = null;
+  try { got = JSON.parse(text); } catch (err) {
+    try { got = JSON.parse(looseJson(text)); } catch (err2) { got = null; }
+  }
+  if (!got) got = objectFrom(text);
+  if (got && !Array.isArray(got)) {
+    list = got.items || got.sentences || got.exercises || got.questions || got.data || null;
+    if (!list) {
+      for (var k in got) if (Array.isArray(got[k])) { list = got[k]; break; }
+    }
+  } else if (Array.isArray(got)) list = got;
+  if (!list) { list = listFrom(text); }
+  var pick = function (o, names) {
+    for (var j = 0; j < names.length; j++) if (o[names[j]] != null && flat(o[names[j]])) return flat(o[names[j]]);
+    return '';
+  };
+  var out = [];
+  for (var i = 0; i < (list || []).length; i++) {
+    var it = list[i];
+    if (!it || typeof it !== 'object') continue;
+    var d = String(it.dir || it.direction || '').toLowerCase().replace(/[^a-z2]/g, '');
+    d = d === 'en2vi' || d === 'envi' || d === 'englishtovietnamese' ? 'en2vi'
+      : d === 'vi2en' || d === 'vien' || d === 'vietnamesetoenglish' ? 'vi2en'
+      : dir === 'en2vi' ? 'en2vi' : dir === 'vi2en' ? 'vi2en' : (i % 2 ? 'en2vi' : 'vi2en');
+    var src = pick(it, ['src', 'source', 'sentence', 'prompt', 'text', 'question']);
+    var ref = pick(it, ['ref', 'reference', 'translation', 'answer', 'target']);
+    var vi = pick(it, ['vi', 'vietnamese']), en = pick(it, ['en', 'english']);
+    if (!src) src = d === 'en2vi' ? en : vi;
+    if (!ref) ref = d === 'en2vi' ? vi : en;
+    if (!src || !ref) continue;
+    var uses = Array.isArray(it.uses) ? it.uses : Array.isArray(it.words) ? it.words : [];
+    out.push({ dir: d, src: src, ref: ref, uses: uses.map(flat).filter(Boolean) });
+  }
+  return out;
 }
 
 function gradeRules() {
