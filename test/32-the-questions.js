@@ -2603,7 +2603,33 @@ const nums = g => [...g.doc.querySelectorAll('#quiz-pane .qnum, #quiz-pane .gap-
   ok('  but another passage opens without them',
      !kept2.doc.getElementById('quiz-pane'), 'pane ' + !!kept2.doc.getElementById('quiz-pane'));
 
-  done(kept2.errs.concat(a.errs, b.errs, c.errs, wide.errs, tight.errs, none.errs,
+  /* --- every answer cleared, after asking ---------------------------------- */
+  const wipe = mk(QUIZ);
+  await wait(900);
+  click(wipe.window, tabQ(wipe));
+  await wait(40);
+  click(wipe.window, wipe.doc.querySelector('.hit'));
+  await wait(60);
+  click(wipe.window, wipe.doc.querySelectorAll('#quiz-pane .qrow .opt')[1]);
+  await wait(20);
+  click(wipe.window, wipe.doc.querySelectorAll('#quiz-pane .qrow')[1].querySelectorAll('.opt')[0]);
+  await wait(20);
+  const answered = () => wipe.doc.querySelectorAll('#quiz-pane .opt[aria-pressed="true"]').length;
+  const before2 = answered();
+  let asked2 = '';
+  wipe.window.confirm = q => { asked2 = q; return false; };
+  click(wipe.window, wipe.doc.getElementById('quiz-clear'));
+  await wait(20);
+  ok('⌫ over the questions asks before it clears anything',
+     /Clear all 2 answers/.test(asked2) && answered() === 2, asked2);
+  wipe.window.confirm = () => true;
+  click(wipe.window, wipe.doc.getElementById('quiz-clear'));
+  await wait(40);
+  ok('  and, told yes, clears every answer', before2 === 2 && answered() === 0
+     && !JSON.parse(wipe.store['engrowdict:ans:v1'] || '{}')['t:' + base.readings[0].title.toLowerCase().replace(/\s+/g, ' ').trim()],
+     before2 + ' → ' + answered());
+
+  done(wipe.errs.concat(kept2.errs, a.errs, b.errs, c.errs, wide.errs, tight.errs, none.errs,
                      w.errs, back.errs, late.errs, t.errs, d2.errs,
                      old88.errs, down.errs, dark.errs, stale.errs, fresh.errs,
                      band.errs, other.errs, fig.errs, named.errs, heads.errs,

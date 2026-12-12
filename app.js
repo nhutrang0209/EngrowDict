@@ -7735,6 +7735,13 @@
       edit.addEventListener("click", function () { openQuizForm(r); });
       head.appendChild(edit);
     }
+    var wipe = el("button", "iconbtn", "⌫");
+    wipe.type = "button";
+    wipe.id = "quiz-clear";
+    wipe.title = "Clear all the answers to these questions";
+    wipe.setAttribute("aria-label", wipe.title);
+    wipe.addEventListener("click", function () { clearAnswers(r); });
+    head.appendChild(wipe);
     var x = el("button", "iconbtn", "×");
     x.type = "button";
     x.id = "quiz-close";
@@ -8302,6 +8309,34 @@
       if (pane && !pane.contains(document.activeElement)) drawDetail();
     }
     return got ? "answers to " + plural(got, "passage", "passages") + " brought down" : "";
+  }
+
+  /* The ⌫ over the questions: every answer to this passage gone, after asking.
+     A passage put right in the sheet keeps its title, and the answers kept
+     under the title were answers to the old one. Cleared here as a change like
+     any other — stamped now — and sent up, so the sheet and the other devices
+     let them go too rather than handing them back at the next Sync. */
+  function clearAnswers(r) {
+    var key = quizKey(r);
+    var mine = key && readAnswers()[key];
+    var n = mine ? Object.keys(mine).length : 0;
+    if (!n) { toast("There are no answers here to clear."); return; }
+    var toSheet = canWriteSheet();
+    if (!window.confirm("Clear all " + plural(n, "answer", "answers") + " to the questions on “" + r.title + "”?"
+      + (toSheet ? " They are cleared in the sheet too." : "") + " This cannot be undone.")) return;
+    delete readAnswers()[key];
+    writeAnswers();
+    ansStamp()[key] = Date.now();
+    writeAnsStamps();
+    drawDetail();
+    if (!toSheet) { toast("Answers cleared", true); return; }
+    sendAnswers(r.title, key).then(function (res) {
+      toast(res && res.stale
+        ? "Cleared here, but the sheet has newer answers from another device — they come back with ↻."
+        : "Answers cleared, here and in the sheet", !(res && res.stale));
+    }, function (err) {
+      toast("Cleared here; the sheet still has them: " + answersRefused(err));
+    });
   }
 
   /* The ⇡ over the questions: this passage's answers, up to the sheet. */
