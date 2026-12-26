@@ -1,0 +1,159 @@
+/* EngrowDict for Chrome: the notebook, and translation for what is not in it.
+
+   Pure functions only, so the service worker (importScripts) and the tests
+   (require) load the same file. The notebook comes from the published site;
+   only the headword, what kind of entry it is, its part of speech, its IPA and
+   its Vietnamese are kept. The English definitions are not shown, here or
+   anywhere in the extension. */
+
+var EngrowDict = (function () {
+  var DATA_URL = 'https://nhutrang0209.github.io/EngrowDict/data.json';
+  var SITE_URL = 'https://nhutrang0209.github.io/EngrowDict/';
+
+  function norm(s) {
+    return String(s || '').toLowerCase().normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').replace(/\u0111/g, 'd');
+  }
+
+  /* Text a Vietnamese reader wrote. The notebook is English, and norm() takes
+     the marks off, so without this "ban" would find the English "ban". */
+  var VI_MARKS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+  function looksVietnamese(text) { return VI_MARKS.test(String(text || '')); }
+
+  /** The published data, cut down to what the extension shows. */
+  function slim(data) {
+    var out = [];
+    var list = (data && data.entries) || [];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e || !e.word) continue;
+      var vi = [], seen = {};
+      for (var s = 0; s < (e.senses || []).length; s++) {
+        var v = String(e.senses[s].vi || '').trim();
+        if (v && !seen[v]) { seen[v] = true; vi.push(v); }
+      }
+      if (!vi.length) continue;
+      out.push([String(e.word), e.type || 'word', e.pos || '', e.ipa || '', vi]);
+    }
+    return out;
+  }
+
+  function entryOf(row) {
+    return { word: row[0], type: row[1], pos: row[2], ipa: row[3], vi: row[4] };
+  }
+
+  function index(rows) {
+    var byWord = {};
+    for (var i = 0; i < rows.length; i++) {
+      var k = norm(rows[i][0]);
+      if (!(k in byWord)) byWord[k] = i;
+    }
+    return { rows: rows, byWord: byWord };
+  }
+
+  /* The same crude stemming the web page uses: enough to get from
+     "explained" or "carrying" back to a headword the notebook holds. */
+  function lemmas(w) {
+    var out = [w];
+    function add(x) { if (x && x.length > 1 && out.indexOf(x) < 0) out.push(x); }
+    if (/ies$/.test(w)) add(w.replace(/ies$/, 'y'));
+    if (/(ches|shes|sses|xes|zes)$/.test(w)) add(w.slice(0, -2));
+    if (/s$/.test(w) && !/ss$/.test(w)) add(w.slice(0, -1));
+    if (/ied$/.test(w)) add(w.replace(/ied$/, 'y'));
+    if (/ed$/.test(w)) { add(w.slice(0, -2)); add(w.slice(0, -1)); }
+    if (/ing$/.test(w)) { add(w.slice(0, -3)); add(w.slice(0, -3) + 'e'); }
+    if (/([bdfglmnprt])\1(ed|ing)$/.test(w)) add(w.replace(/([bdfglmnprt])\1(ed|ing)$/, '$1'));
+    if (/est$/.test(w)) add(w.slice(0, -3));
+    if (/er$/.test(w)) add(w.slice(0, -2));
+    if (/ly$/.test(w)) add(w.slice(0, -2));
+    return out;
+  }
+
+  function words(text) {
+    var clean = norm(String(text || '').replace(/[“”"'‘’(),.;:!?—–\[\]{}<>«»…]/g, ' ')
+      .replace(/\s+/g, ' ').trim());
+    return clean ? clean.split(' ') : [];
+  }
+
+  var RUN_MAX = 5;
+
+  function one(dict, w) {
+    var forms = lemmas(w);
+    for (var j = 0; j < forms.length; j++) {
+      if (forms[j] in dict.byWord) return dict.byWord[forms[j]];
+    }
+    return -1;
+  }
+
+  /**
+   * What the notebook says about a selection.
+   * entry: the whole selection is a headword (or a form of one).
+   * found: for a longer selection, the notebook's words inside it, in order.
+   */
+  function lookup(dict, text) {
+    var res = { entry: null, found: [] };
+    if (!dict || looksVietnamese(text)) return res;
+    var ws = words(text);
+    if (!ws.length) return res;
+    var whole = ws.join(' ');
+    if (whole in dict.byWord) { res.entry = entryOf(dict.rows[dict.byWord[whole]]); return res; }
+    if (ws.length === 1) {
+      var at = one(dict, ws[0]);
+      if (at > -1) res.entry = entryOf(dict.rows[at]);
+      return res;
+    }
+    var taken = {};
+    for (var i = 0; i < ws.length && res.found.length < 8;) {
+      var hit = -1, len = 0;
+      for (var n = Math.min(RUN_MAX, ws.length - i); n >= 2 && hit < 0; n--) {
+        var run = ws.slice(i, i + n).join(' ');
+        if (run in dict.byWord) { hit = dict.byWord[run]; len = n; }
+      }
+      if (hit < 0 && ws[i].length > 2) { hit = one(dict, ws[i]); len = 1; }
+      if (hit > -1 && !taken[hit]) { taken[hit] = true; res.found.push(entryOf(dict.rows[hit])); }
+      i += Math.max(len, 1);
+    }
+    return res;
+  }
+
+  /* Google's answer to translate_a/single: [sentences, dictionary, source].
+     The dictionary part (dt=bd) is there only for a word or two. */
+  function readGoogle(d) {
+    if (!d || !d[0] || !d[0].length) throw new Error('Google Translate sent nothing back');
+    var text = '';
+    for (var i = 0; i < d[0].length; i++) if (d[0][i] && d[0][i][0]) text += d[0][i][0];
+    if (!text.trim()) throw new Error('Google Translate sent nothing back');
+    var alts = [];
+    if (Array.isArray(d[1])) {
+      for (var p = 0; p < d[1].length && alts.length < 4; p++) {
+        var g = d[1][p];
+        if (g && g[0] && Array.isArray(g[1])) alts.push({ pos: String(g[0]), terms: g[1].slice(0, 6).map(String) });
+      }
+    }
+    return { text: text.trim(), from: typeof d[2] === 'string' ? d[2] : '', alts: alts };
+  }
+
+  /* Long selections go in pieces: a GET has room for about two thousand
+     characters, and sentences are where it can be cut without harm. */
+  function pieces(text, size) {
+    size = size || 1200;
+    var out = [], cur = '';
+    var parts = String(text).match(/[^.!?\n]+[.!?\n]*\s*/g) || [String(text)];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      while (p.length > size) { if (cur) { out.push(cur); cur = ''; } out.push(p.slice(0, size)); p = p.slice(size); }
+      if ((cur + p).length > size) { out.push(cur); cur = ''; }
+      cur += p;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  return {
+    DATA_URL: DATA_URL, SITE_URL: SITE_URL,
+    norm: norm, looksVietnamese: looksVietnamese, slim: slim, index: index,
+    lemmas: lemmas, lookup: lookup, readGoogle: readGoogle, pieces: pieces
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = EngrowDict;

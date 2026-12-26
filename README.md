@@ -668,6 +668,19 @@ Windows Terminal, the VS Code terminal and PowerShell all work. Git Bash's own
 window (mintty) does not hand keys over one at a time; run it as
 `winpty node cli.js` there.
 
+## In Chrome, on any page
+
+`extension/` is a Chrome extension (Manifest V3). Select text on any page and a small **E** button appears; press it, and a card shows:
+
+- the notebook's entry, if the selection is one: the word, its kind and part of speech, IPA, 🔊, and the Vietnamese;
+- otherwise Google Translate, with MyMemory as a fallback, the same as the page; Vietnamese is translated into English. A longer selection also lists the notebook words found in it.
+
+The toolbar popup has a box to type or paste into, and the setting for what selecting does: show the button, translate at once, or nothing. Right-click → *Dịch … với EngrowDict* and Alt+Shift+E do the same.
+
+The notebook comes from `docs/data.json` on the published site and is fetched again once a day, so a word added to the sheet shows up without a new release. Only the word, kind, part of speech, IPA and Vietnamese are kept and shown. The English definitions are left out, because the extension is public.
+
+`python extension/pack.py` draws the icons from `docs/icon-512.png` and writes `extension/dist/engrowdict-extension-<version>.zip`. `extension/STORE.md` has the steps for the Web Store and the text for every field. The privacy policy the Store asks for is `docs/privacy.html`. The tests are in `test/37-extension.js`.
+
 ## Installing it on a phone
 
 The static copy is a PWA: `docs/manifest.webmanifest`, `docs/sw.js` and three

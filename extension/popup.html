@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>EngrowDict</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="22" height="22">
+    <h1>EngrowDict</h1>
+    <span class="tag">Anh ⇄ Việt</span>
+  </header>
+
+  <textarea id="text" rows="3" placeholder="Gõ hoặc dán chữ cần dịch… (Ctrl+Enter)" autofocus></textarea>
+  <div class="row">
+    <button id="go" class="primary">Dịch</button>
+    <span class="hint">Tiếng Việt thì dịch sang tiếng Anh</span>
+  </div>
+  <div id="out"></div>
+
+  <section class="settings">
+    <div class="label">Khi bôi đen chữ trên trang</div>
+    <label><input type="radio" name="mode" value="button"> Hiện nút <b class="e">E</b> để bấm dịch</label>
+    <label><input type="radio" name="mode" value="instant"> Dịch ngay, không cần bấm</label>
+    <label><input type="radio" name="mode" value="off"> Không làm gì (chỉ dùng chuột phải)</label>
+  </section>
+
+  <footer>
+    <span id="status">Đang tải sổ…</span>
+    <button id="refresh" title="Tải lại sổ từ EngrowDict">↻</button>
+    <a id="site" target="_blank" rel="noopener">Mở EngrowDict ↗</a>
+  </footer>
+  <script src="dict.js"></script>
+  <script src="ui.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

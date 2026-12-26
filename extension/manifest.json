@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "EngrowDict – Tra từ & dịch Anh Việt",
+  "short_name": "EngrowDict",
+  "version": "1.0.0",
+  "description": "Bôi đen để tra từ: hiện IPA và nghĩa tiếng Việt từ sổ EngrowDict, chữ chưa có trong sổ thì dịch bằng Google Dịch.",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": {
+    "default_title": "EngrowDict – dịch Anh ⇄ Việt",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["ui.js", "content.js"],
+    "run_at": "document_idle"
+  }],
+  "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://nhutrang0209.github.io/*",
+    "https://translate.googleapis.com/*",
+    "https://api.mymemory.translated.net/*"
+  ],
+  "commands": {
+    "translate-selection": {
+      "suggested_key": { "default": "Alt+Shift+E" },
+      "description": "Dịch chữ đang bôi đen"
+    }
+  }
+}

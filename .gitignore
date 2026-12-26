@@ -5,3 +5,5 @@ test/grids.json
 appsscript/Code.js
 /books/*
 !/books/README.md
+
+extension/dist/
