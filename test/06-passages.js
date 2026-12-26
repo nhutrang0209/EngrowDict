@@ -51,9 +51,9 @@ ok('  and the same entries as the published data',
   ok('  and nothing is carried in it as base64',
      !/data:[a-z/+-]+;base64,[A-Za-z0-9+/=]{200,}/.test(shipped), 'none');
   ok('  with room above the shell for the next feature',
-     // 640 KB since practice: twenty-five KB of source (the course and its
-     // screens), about seven compressed
-     shipped.length < 640000, Math.round(shipped.length / 1024) + ' KB');
+     // 690 KB since the tests took the place of practice: writing a paper,
+     // sitting it, marking it and going through it is twice the source
+     shipped.length < 690000, Math.round(shipped.length / 1024) + ' KB');
 
 /* --- and they work in the page ------------------------------------------ */
 (async () => {

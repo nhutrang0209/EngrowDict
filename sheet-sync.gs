@@ -304,7 +304,7 @@ function doPost(e) {
 
                       An older copy answers without this field at all, which
                       is the answer: it can do none of them. */
-                   can: ['questions', 'figures', 'answers', 'books', 'practice'],
+                   can: ['questions', 'figures', 'answers', 'books', 'tests'],
                    ai: pkey ? aiName(pkey) : '',
                    aiModel: pkey ? (pp.getProperty(PROP_AI_MODEL) || aiDefaultModel(pkey)) : '' });
     }
@@ -383,16 +383,17 @@ function doPost(e) {
       }
     }
     if (body.action === 'aitranslate') return out(translatePassage(body.paras));
-    if (body.action === 'drill') return out(makeDrill(body));
-    if (body.action === 'grade') return out(gradeAnswer(body));
-    if (body.action === 'getpractice') return out(readPractice());
-    if (body.action === 'practice') {
-      var prlock = LockService.getScriptLock();
-      prlock.waitLock(20000);
+    if (body.action === 'maketest') return out(makeTest(body));
+    if (body.action === 'gettests') return out(testShelf());
+    if (body.action === 'gettest') return out(getTest(body.id));
+    if (body.action === 'puttest' || body.action === 'deltest' || body.action === 'testresult') {
+      var tlock = LockService.getScriptLock();
+      tlock.waitLock(20000);
       try {
-        return out(writePractice(body.progress, body.at));
+        return out(body.action === 'puttest' ? putTest(body.test)
+          : body.action === 'deltest' ? delTest(body.id) : putRun(body.run));
       } finally {
-        prlock.releaseLock();
+        tlock.releaseLock();
       }
     }
     if (body.action === 'getanswers') return out(readAnswerSets());
@@ -875,8 +876,10 @@ function paraList(text, howMany) {
   return out;
 }
 
-/** One ask, whichever service the key belongs to. Returns what it said. */
-function askAI(system, user, key, model) {
+/** One ask, whichever service the key belongs to. Returns what it said.
+ *  `slow` is for the work that is a puzzle — writing a test and its key —
+ *  where a model that thinks first is worth the wait. */
+function askAI(system, user, key, model, slow) {
   var kind = aiKind(key), url, opts;
 
   if (kind === 'gemini') {
@@ -910,8 +913,8 @@ function askAI(system, user, key, model) {
 
     var trouble = '';
     for (var n = 0; n < names.length; n++) {
-      var g = send(names[n], body);
-      if (g.getResponseCode() === 400) g = send(names[n], plain);
+      var g = send(names[n], slow ? plain : body);
+      if (!slow && g.getResponseCode() === 400) g = send(names[n], plain);
       if (g.getResponseCode() === 200) return geminiText(g.getContentText());
       trouble = 'Gemini answered ' + g.getResponseCode() + ' for ' + names[n] + ': '
         + String(g.getContentText()).replace(/\s+/g, ' ').slice(0, 120);
@@ -931,8 +934,8 @@ function askAI(system, user, key, model) {
       },
       payload: JSON.stringify({
         model: model || 'claude-opus-5',
-        max_tokens: 8000,
-        output_config: { effort: 'low' },
+        max_tokens: slow ? 20000 : 8000,
+        output_config: { effort: slow ? 'medium' : 'low' },
         fallbacks: 'default',
         system: system,
         messages: [{ role: 'user', content: user }]
@@ -1001,12 +1004,7 @@ function translatePassage(paras) {
   return { ok: true, paras: out, by: aiName(key) };
 }
 
-/* ---- practice: sentences to translate, and the translation marked --------
-
-   The page keeps the lessons — what each is about and how hard — and asks
-   for a set of sentences on one; the reader translates them, one way or the
-   other, and the page asks again for each answer to be marked. Both asks go
-   to whichever model the key belongs to, the key the Vietnamese column uses. */
+/* ---- asking for something that is not a translation ---------------------- */
 
 function aiKeyOrSay() {
   var props = PropertiesService.getScriptProperties();
@@ -1025,164 +1023,181 @@ function objectFrom(text) {
   try { return JSON.parse(looseJson(m[0])); } catch (err2) { return null; }
 }
 
-function drillRules() {
+/* ---- tests: written by the model, and kept -------------------------------
+
+   The page decides what a passage is about, how hard, and which kinds of
+   question go on it; the model writes the passage, the questions and the
+   answers. It is asked for the answers in words, never by letter: the page
+   gives the letters out itself, and throws away what cannot be right. */
+
+var TEST_ASKS = {
+  tfng: 'questions: [{"q": statement, "answer": "TRUE" | "FALSE" | "NOT GIVEN", "quote", "why"}]. '
+    + 'In the order of the passage. All three answers used. FALSE contradicts the passage; '
+    + 'NOT GIVEN is neither stated nor contradicted, though the passage talks about the subject.',
+  ynng: 'questions: [{"q": statement, "answer": "YES" | "NO" | "NOT GIVEN", "quote", "why"}]. '
+    + 'About the opinions and claims of the writer, in the order of the passage. All three answers used.',
+  choice: 'questions: [{"q": question or sentence to finish, "options": [four choices], '
+    + '"answer": the right choice, copied word for word, "quote", "why"}]. The wrong choices are '
+    + 'tempting, about as long as the right one, and clearly wrong by the passage.',
+  headings: 'questions: [{"q": paragraph letter, "answer": the heading of that paragraph, "quote", "why"}], '
+    + 'one for every paragraph, A first; and "extra": [three more headings that fit no paragraph].',
+  info: 'questions: [{"q": a phrase naming a piece of information ("a reference to ...", "an example of ..."), '
+    + '"answer": the letter of the one paragraph it is in, "quote", "why"}]. Not in the order of the passage.',
+  features: '"bank": [the people, places or groups named in the passage]; questions: [{"q": statement, '
+    + '"answer": the one from the bank it belongs to, copied word for word, "quote", "why"}].',
+  summary: '"title", "text": a connected paragraph in other words than the passage, with ___ for each gap; '
+    + 'questions: [{"answer": the word or two for that gap, "quote", "why"}], one for each gap, in order.',
+  notes: '"title", "text": short notes, one to a line, with ___ for each gap; '
+    + 'questions: [{"answer": the word or two for that gap, "quote", "why"}], one for each gap, in order.'
+};
+
+function testRules() {
   return [
-    'You write practice sentences for a Vietnamese learner of English who wants to speak',
-    'naturally in everyday and working life.',
-    'Each item is one sentence to translate, either Vietnamese to English ("vi2en") or',
-    'English to Vietnamese ("en2vi"), with a natural reference translation.',
-    'Rules:',
-    '- Sentences are things people really say in the situation of the lesson: spoken,',
-    '  natural, varied in form (questions, requests, replies, short exchanges of one line).',
-    '- Match the level: A2 short and concrete; B1 everyday with some idiom; B2 longer, with',
-    '  phrasal verbs, hedging and polite forms.',
-    '- Vietnamese is natural Vietnamese as a Vietnamese speaker would say it, not',
-    '  translated-sounding; use the right pronouns for the situation (anh/chị/em, bạn, tôi/mình).',
-    '- When study words are given, use some of them, only where they fit naturally, in the',
-    '  English side; never force a word that does not belong in the situation.',
-    '- No two items alike. No numbering, no notes.',
-    'Answer with JSON only: {"items": [{"dir": "vi2en" or "en2vi", "src": "the sentence to',
-    'translate", "ref": "a natural translation", "uses": ["study words used, if any"]}]}'
+    'You write IELTS Academic Reading passages with their questions and answer key.',
+    'The passage: 750 to 900 words, original, factual in tone, like a serious magazine or a popular',
+    'science book. Name no real living person, and make up no quotation from one. Do not copy a',
+    'published test. Seven paragraphs of similar length, each with one clear main idea.',
+    'The questions:',
+    '- Everything needed to answer is in the passage. Exactly one answer is right, and a careful',
+    '  reader could prove it from the text.',
+    '- They say things in other words than the passage does.',
+    '- An answer to a gap is one or two words copied exactly from the passage, and is the only',
+    '  thing from it that fits the gap, in grammar and in meaning.',
+    '- "quote": the few words of the passage that settle it, copied exactly. For NOT GIVEN, "".',
+    '- "why": one or two short sentences in Vietnamese saying why that is the answer. Never name',
+    '  a choice by a letter there.',
+    'Before you answer, solve every question again from the passage alone, and change any whose',
+    'answer comes out different or is open to argument.',
+    'Answer with JSON only: {"title": "...", "paragraphs": ["...", 7 of them, with no letters in',
+    'front], "tasks": [{"type": "...", ...}]}, the tasks in the order they are asked for.'
   ].join('\n');
 }
 
-function makeDrill(b) {
+function makeTest(b) {
   var ai = aiKeyOrSay();
   if (!ai.key) return { ok: false, error: NO_AI_KEY };
-  var n = Math.max(2, Math.min(12, Number(b.n) || 8));
-  var dir = b.dir === 'vi2en' || b.dir === 'en2vi' ? b.dir : 'mix';
-  var words = (b.words || []).map(flat).filter(Boolean).slice(0, 8);
-  var lesson = b.lesson || {};
-  var ask = [
-    'Lesson: ' + flat(lesson.title) + (lesson.goal ? ' — ' + flat(lesson.goal) : ''),
-    'Level: ' + (flat(lesson.level) || 'B1'),
-    'How many items: ' + n,
-    dir === 'mix' ? 'Directions: about half "vi2en" and half "en2vi", mixed in order.'
-      : 'Direction of every item: "' + dir + '".',
-    words.length ? 'Study words (use where natural): ' + words.join(', ') : 'No study words.',
-    b.avoid && b.avoid.length ? 'Do not repeat these sentences: ' + b.avoid.slice(0, 20).map(flat).join(' | ') : ''
-  ].filter(Boolean).join('\n');
-  var said = askAI(drillRules(), ask, ai.key, ai.model);
-  var items = drillItems(said, dir).slice(0, n);
-  if (!items.length) {
-    return { ok: false, error: aiName(ai.key) + ' did not write any sentences that could be read. It said: '
+  if (b.skill !== 'reading') return { ok: false, error: 'This script writes Reading tests only' };
+  var tasks = b.tasks || [], lines = [];
+  for (var i = 0; i < tasks.length && i < 4; i++) {
+    var kind = String(tasks[i][0]), n = Math.max(1, Math.min(14, Number(tasks[i][1]) || 0));
+    if (!TEST_ASKS.hasOwnProperty(kind)) return { ok: false, error: 'No such kind of question: ' + kind };
+    lines.push((i + 1) + '. type "' + kind + '", ' + n + ' questions. ' + TEST_ASKS[kind]);
+  }
+  if (!lines.length) return { ok: false, error: 'Which questions?' };
+  var ask = 'Subject: ' + flat(b.topic).slice(0, 200)
+    + '\nHow hard: a reader at IELTS band ' + (Number(b.level) || 7) + ' gets about two thirds right.'
+    + '\nTasks:\n' + lines.join('\n');
+  var said = askAI(testRules(), ask, ai.key, ai.model, true);
+  var got = objectFrom(said);
+  if (!got || !Array.isArray(got.paragraphs) || !Array.isArray(got.tasks)) {
+    return { ok: false, error: aiName(ai.key) + ' did not write a test that could be read. It said: '
       + (String(said).replace(/\s+/g, ' ').trim().slice(0, 160) || '(nothing)') };
   }
-  return { ok: true, items: items, by: aiName(ai.key) };
+  return { ok: true, part: got, by: aiName(ai.key) };
 }
 
-/* The items in whatever shape the model chose: {"items": [...]} as asked, a
-   bare list, the list under another name, and each item's fields under the
-   names a model reaches for instead (sentence, translation, vi, en ...). */
-function drillItems(said, dir) {
-  var text = String(said).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
-  var list = null, got = null;
-  try { got = JSON.parse(text); } catch (err) {
-    try { got = JSON.parse(looseJson(text)); } catch (err2) { got = null; }
-  }
-  if (!got) got = objectFrom(text);
-  if (got && !Array.isArray(got)) {
-    list = got.items || got.sentences || got.exercises || got.questions || got.data || null;
-    if (!list) {
-      for (var k in got) if (Array.isArray(got[k])) { list = got[k]; break; }
-    }
-  } else if (Array.isArray(got)) list = got;
-  if (!list) { list = listFrom(text); }
-  var pick = function (o, names) {
-    for (var j = 0; j < names.length; j++) if (o[names[j]] != null && flat(o[names[j]])) return flat(o[names[j]]);
-    return '';
-  };
-  var out = [];
-  for (var i = 0; i < (list || []).length; i++) {
-    var it = list[i];
-    if (!it || typeof it !== 'object') continue;
-    var d = String(it.dir || it.direction || '').toLowerCase().replace(/[^a-z2]/g, '');
-    d = d === 'en2vi' || d === 'envi' || d === 'englishtovietnamese' ? 'en2vi'
-      : d === 'vi2en' || d === 'vien' || d === 'vietnamesetoenglish' ? 'vi2en'
-      : dir === 'en2vi' ? 'en2vi' : dir === 'vi2en' ? 'vi2en' : (i % 2 ? 'en2vi' : 'vi2en');
-    var src = pick(it, ['src', 'source', 'sentence', 'prompt', 'text', 'question']);
-    var ref = pick(it, ['ref', 'reference', 'translation', 'answer', 'target']);
-    var vi = pick(it, ['vi', 'vietnamese']), en = pick(it, ['en', 'english']);
-    if (!src) src = d === 'en2vi' ? en : vi;
-    if (!ref) ref = d === 'en2vi' ? vi : en;
-    if (!src || !ref) continue;
-    var uses = Array.isArray(it.uses) ? it.uses : Array.isArray(it.words) ? it.words : [];
-    out.push({ dir: d, src: src, ref: ref, uses: uses.map(flat).filter(Boolean) });
-  }
-  return out;
-}
+/* A row a passage, so that no cell has to hold a whole paper, and so that a
+   wrong key can be put right in the sheet by hand. Neither tab is one that
+   syncForWeb reads: a paper out of a book does not go on the public site. */
+var TTAB = 'Tests';
+var RTAB = 'Test Results';
+var CELL_MAX = 49000;
 
-function gradeRules() {
-  return [
-    'You mark a translation by a Vietnamese learner of English, kindly but honestly.',
-    'You get the sentence to translate, its direction, a reference translation, and the',
-    'learner\'s answer. The reference is one good answer, not the only one: any answer that',
-    'says the same thing naturally is right.',
-    'Score 0-10: 10 natural and fully right; 8-9 right with a small slip or slightly',
-    'unnatural wording; 5-7 the meaning gets across but with real mistakes (grammar, wrong',
-    'word, missing part); 1-4 largely wrong or missing much; 0 empty or unrelated.',
-    'Answer with JSON only:',
-    '{"score": number, "verdict": "one short line in Vietnamese",',
-    ' "fixed": "the learner\'s answer with the fewest changes that make it right (same as',
-    '  the answer if nothing needs fixing)",',
-    ' "better": ["one or two more natural ways to say it, in the target language"],',
-    ' "notes": ["each mistake, explained in short Vietnamese: what was wrong and why"]}'
-  ].join('\n');
-}
-
-function gradeAnswer(b) {
-  var ai = aiKeyOrSay();
-  if (!ai.key) return { ok: false, error: NO_AI_KEY };
-  var src = flat(b.src), answer = flat(b.answer);
-  if (!src) return { ok: false, error: 'Which sentence is being marked?' };
-  var dir = b.dir === 'en2vi' ? 'English to Vietnamese' : 'Vietnamese to English';
-  var ask = 'Direction: ' + dir + '\nSentence: ' + src + '\nReference: ' + flat(b.ref)
-    + '\nLearner\'s answer: ' + (answer || '(empty)');
-  var got = objectFrom(askAI(gradeRules(), ask, ai.key, ai.model));
-  if (!got || got.score === undefined) return { ok: false, error: 'The model did not mark it' };
-  var score = Math.max(0, Math.min(10, Math.round(Number(got.score) || 0)));
-  return {
-    ok: true, score: score, verdict: flat(got.verdict),
-    fixed: flat(got.fixed), better: (got.better || []).map(flat).filter(Boolean).slice(0, 3),
-    notes: (got.notes || []).map(flat).filter(Boolean).slice(0, 6), by: aiName(ai.key)
-  };
-}
-
-/* What the reader has done, kept in a row of its own tab so every device
-   sees the same: the lessons and their best, and the sentences to go over
-   again. One cell of JSON and the time it was written; the later wins. */
-var PTAB = 'Practice Progress';
-
-function practiceSheet(make) {
-  var sh = book().getSheetByName(PTAB);
-  if (sh || !make) return sh;
-  sh = book().insertSheet(PTAB);
-  sh.getRange(1, 1, 1, 2).setValues([['Progress', 'Changed']]);
+function testSheet(name, heads) {
+  var sh = book().getSheetByName(name);
+  if (sh || !heads) return sh;
+  sh = book().insertSheet(name);
+  sh.getRange(1, 1, 1, heads.length).setValues([heads]);
   sh.setFrozenRows(1);
-  sh.setColumnWidth(1, 640);
   return sh;
 }
 
-function readPractice() {
-  var sh = practiceSheet(false);
-  if (!sh || sh.getLastRow() < 2) return { ok: true, progress: null, at: 0 };
-  var v = sh.getRange(2, 1, 1, 2).getDisplayValues()[0];
-  var pr = null;
-  try { pr = JSON.parse(String(v[0] || 'null')); } catch (err) { pr = null; }
-  return { ok: true, progress: pr, at: answerTime(v[1]) };
+/* A cell that opens with one of these is a sum or a number to Sheets, and
+   comes back as something else. The apostrophe says it is words. */
+function asCell(v) {
+  var t = txt(v);
+  return /^[=+\-@\d]/.test(t) ? "'" + t : t;
+}
+function fromCell(v) { return txt(v).replace(/^'(?=[=+\-@\d])/, ''); }
+
+function testRows(sh, wide) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, wide).getDisplayValues().map(function (r) {
+    var out = [];
+    for (var i = 0; i < wide; i++) out.push(fromCell(r[i]));
+    return out;
+  });
 }
 
-function writePractice(progress, at) {
-  var when = Number(at) || Date.now();
-  var sh = practiceSheet(true);
-  if (sh.getLastRow() >= 2 && answerTime(sh.getRange(2, 1, 1, 2).getDisplayValues()[0][1]) > when) {
-    return { ok: true, stale: true };
+function testHead(r) {
+  return { id: r[0], title: r[1], skill: r[2], from: r[3], minutes: Number(r[4]) || 60,
+           at: Number(r[5]) || 0, count: Number(r[6]) || 0 };
+}
+
+function testShelf() {
+  var by = {}, tests = [];
+  testRows(testSheet(TTAB), 7).forEach(function (r) {
+    if (!r[0]) return;
+    if (!by[r[0]]) { by[r[0]] = testHead(r); by[r[0]].passages = 0; tests.push(by[r[0]]); }
+    by[r[0]].passages++;
+  });
+  var runs = testRows(testSheet(RTAB), 10).slice(-200).map(function (r) {
+    var a = {};
+    try { a = JSON.parse(r[9] || '{}') || {}; } catch (err) { a = {}; }
+    return { id: r[0], paper: r[1], title: r[2], skill: r[3], at: Number(r[4]) || 0, raw: Number(r[5]) || 0,
+             total: Number(r[6]) || 0, band: Number(r[7]) || 0, used: Number(r[8]) || 0, answers: a };
+  }).filter(function (r) { return r.id; });
+  return { ok: true, tests: tests, runs: runs };
+}
+
+function getTest(id) {
+  var t = null;
+  testRows(testSheet(TTAB), 12).forEach(function (r) {
+    if (r[0] !== String(id)) return;
+    if (!t) { t = testHead(r); t.parts = []; }
+    t.parts.push({ title: r[7], text: r[8], quiz: r[9], key: r[10], why: r[11] });
+  });
+  return t ? { ok: true, test: t } : { ok: false, error: 'That test is not in the sheet any more' };
+}
+
+function delTest(id) {
+  var sh = testSheet(TTAB), rows = testRows(sh, 1);
+  for (var i = rows.length - 1; i >= 0; i--) {
+    if (id && rows[i][0] === String(id)) sh.deleteRows(i + 2, 1);
   }
-  var text = JSON.stringify(progress || {});
-  if (text.length > 49000) return { ok: false, error: 'The progress is too long for a cell' };
-  sh.getRange(2, 1, 1, 2).setValues([[text, "'" + when]]);
   return { ok: true };
 }
+
+function putTest(t) {
+  if (!t || !flat(t.id) || !flat(t.title) || !(t.parts || []).length) return { ok: false, error: 'The test is empty' };
+  var rows = t.parts.map(function (p) {
+    return [t.id, flat(t.title), t.skill, t.from, t.minutes, t.at, t.count,
+            flat(p.title), p.text, p.quiz, p.key, p.why].map(asCell);
+  });
+  for (var i = 0; i < rows.length; i++) {
+    for (var c = 0; c < rows[i].length; c++) {
+      if (rows[i][c].length > CELL_MAX) return { ok: false, error: 'Passage ' + (i + 1) + ' is too long for a cell of the sheet' };
+    }
+  }
+  var sh = testSheet(TTAB, ['Id', 'Test', 'Skill', 'From', 'Minutes', 'Changed', 'Questions in all',
+                            'Passage', 'Text', 'Questions', 'Key', 'Why']);
+  /* Written before the old rows go: a write that fails leaves the test as it was. */
+  var old = testRows(sh, 1);
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 12).setValues(rows);
+  for (var k = old.length - 1; k >= 0; k--) if (old[k][0] === String(t.id)) sh.deleteRows(k + 2, 1);
+  return { ok: true };
+}
+
+function putRun(r) {
+  if (!r || !flat(r.id)) return { ok: false, error: 'Which result?' };
+  var sh = testSheet(RTAB, ['Id', 'Test id', 'Test', 'Skill', 'When', 'Right', 'Of', 'Band', 'Took (ms)', 'Answers']);
+  var had = testRows(sh, 1);
+  for (var i = 0; i < had.length; i++) if (had[i][0] === String(r.id)) return { ok: true };
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 10).setValues([[r.id, r.paper, flat(r.title), r.skill, r.at, r.raw, r.total,
+    r.band, r.used, JSON.stringify(r.answers || {})].map(asCell)]);
+  return { ok: true };
+}
+
 
 /* ------------------------------------------------------ a passage of theirs */
 

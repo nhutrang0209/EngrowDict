@@ -64,9 +64,9 @@ const mk = () => boot({
   // page is served gzipped. Table completion, which is what pushed it past
   // the last ceiling, cost seven KB of source and under two compressed.
   ok('  with room above the shell for the next feature',
-     // 640 KB since practice: twenty-five KB of source (the course and its
-     // screens), about seven compressed
-     shipped.length < 640000, Math.round(shipped.length / 1024) + ' KB');
+     // 690 KB since the tests took the place of practice: writing a paper,
+     // sitting it, marking it and going through it is twice the source
+     shipped.length < 690000, Math.round(shipped.length / 1024) + ' KB');
   ok('the shell embeds no data',
      !shell.includes('<script type="application/json" id="base">'));
   ok('the shell points at data.json', shell.includes('href="data.json"'));

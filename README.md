@@ -53,30 +53,41 @@ share a word or a meaning. 4, 6 or 8 pairs, from all words or only the ones
 you added; the choice is remembered. Keys: `1`–`8` the words, `a`–`h` the
 meanings, `Enter` the next round once all are matched.
 
-## Practice
+## Test
 
-The **Practice** place is a course for speaking: 25 everyday situations in five
-units, A2 to B2 (greetings, small talk, at a restaurant, asking the way, meeting
-colleagues, arranging a meeting, agreeing and disagreeing, complaining politely,
-at the doctor's, a job interview, negotiating…). A lesson is eight sentences to
-translate, Vietnamese to English, English to Vietnamese, or both ways mixed.
+The **Test** place is for IELTS papers: a tab each for Listening, Reading, Writing
+and Speaking, and one for a mock exam of all four. **Reading** (Academic) is the
+one that is built; the others say they are not here yet.
 
-- The sentences are written for the lesson by the sheet's AI (the key the
-  Vietnamese column uses), with words from the notebook worked in where they fit
-  (the ones you added first); untick *Work in words from my notebook* for none.
-- Each answer is marked by the same AI: a score out of ten, a line saying how it
-  went, the answer put right with the fewest changes, the model answer, one or
-  two more natural ways to say it, and each mistake explained in Vietnamese.
-  `Enter` checks, `Shift+Enter` is a new line, *I don't know* shows the answer.
-- A sentence scored under 7 is kept to go over again; got 8 or more on going over
-  it, it is let go. Each lesson keeps its best and how often it was done, and the
-  sentences it has already given, so the next set is new.
-- All of it is kept in the sheet's **Practice Progress** tab and read back on
-  other devices; the later copy wins.
+A paper comes from one of two places:
 
-It needs the sheet linked and unlocked, an AI key (Settings → AI key; Gemini is
-free), and the Apps Script deployed from the current `sheet-sync.gs` — an older
-deployment answers *Unknown request*, and the page says to redeploy.
+- **Written by the sheet's AI.** A full test is 3 passages, 40 questions and 60
+  minutes; one passage is 13 or 14 questions and 20 minutes. Pick how hard, and a
+  subject if you want one. The page gives out the letters and shuffles the choices
+  itself, and leaves out a question whose answer cannot be right (a gap whose word
+  is not in the passage, a letter that is not one of the choices), so a test can
+  come out a question or two short. The key is still the AI's own work.
+- **Your own**, out of a book. Paste each passage and its questions, or take one
+  from Passages, then paste the key, one answer to a line: `1 TRUE`,
+  `3 taxi / cab`, `5 (the) coast`, `21-22 B, D`. The form says which questions
+  have no answer yet.
+
+The passage and the questions stand side by side, with every number along the
+foot. The clock stops when you leave and the answers stay. At nought the test
+hands itself in. Afterwards: right answers, an estimated band, a count by passage
+and by kind of question, and every question marked against the key. AI papers also
+say why, in Vietnamese. Words can be looked up afterwards, not during.
+
+Papers and results are kept in the sheet's **Tests** and **Test Results** tabs, and
+in the browser. Neither tab is published by Sync, so a paper out of a book never
+reaches the public site.
+
+Writing and saving to the sheet need the sheet linked and unlocked, the Apps
+Script deployed from the current `sheet-sync.gs`, and for the AI a key (Settings →
+AI key; Gemini is free). Your own tests work without any of that, in one browser.
+
+This took the place of Practice. The **Practice Progress** tab it kept in the sheet
+is no longer read, and is left as it was.
 
 ## Reading passages
 

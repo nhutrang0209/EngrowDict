@@ -862,8 +862,10 @@
       host.appendChild(matchView());
       return;
     }
-    if (view === "practice") {
-      host.appendChild(practiceView());
+    document.body.dataset.sit = view === "test" && testBig() ? "on" : "off";
+    if (view === "test") {
+      host.appendChild(testView());
+      if (host.querySelector(".sit")) host.className = "detail-inner sitting";
       return;
     }
     if (view === "translate") {
@@ -2359,7 +2361,7 @@
               ["book", "Books", "tab-books"],
               ["translate", "Translate", "tab-translate"],
               ["match", "Flashcards", "tab-flashcards"],
-              ["practice", "Practice", "tab-practice"]];
+              ["test", "Test", "tab-test"]];
 
   /* One stroke weight, one size, drawn the way the search glass in the bar
      above them is. Anything busier reads as pasted on beside type this plain. */
@@ -2372,8 +2374,8 @@
        the lines turned into a query rather than a paragraph. */
     quiz: '<rect x="3.2" y="2.6" width="9.6" height="10.8" rx="1.6"/><path d="M6.4 6.2a1.6 1.6 0 1 1 1.9 1.6v1.1"/><path d="M8.3 11.1h.01"/>',
     // two cards, one over the other: a word and what it means
-    // a speech bubble: the place for saying things
-    practice: '<path d="M3 4.2a1.6 1.6 0 0 1 1.6-1.6h6.8A1.6 1.6 0 0 1 13 4.2v5a1.6 1.6 0 0 1-1.6 1.6H7.2L4.6 13v-2.2A1.6 1.6 0 0 1 3 9.2z"/><path d="M5.6 6h4.8M5.6 8h3"/>',
+    // a clock: the place where things are done against one
+    test: '<circle cx="8" cy="9" r="4.9"/><path d="M8 6.4V9l1.7 1.2M6.4 2.2h3.2M8 2.2v1.9"/>',
     match: '<rect x="2.4" y="4.4" width="7.6" height="9" rx="1.4"/><path d="M6 4.4V3.6a1 1 0 0 1 1-1h5.6a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H10"/>'
   };
 
@@ -2411,8 +2413,8 @@
         /* Going somewhere means wanting to see what is there: a list folded
            away for room while reading is in the way of the place just asked
            for, so it comes back with it. */
-        if (t[0] !== "translate" && t[0] !== "match" && t[0] !== "practice") setListOpen(true);
-        if (t[0] === "practice") pracFetch();
+        if (t[0] !== "translate" && t[0] !== "match" && t[0] !== "test") setListOpen(true);
+        if (t[0] === "test") testFetch();
         view = t[0];
         selectedRead = null;
         selectedBook = null;
@@ -2476,8 +2478,8 @@
           || (v === "translate" && !canTranslate())
           // a game of matching wants a handful of words with meanings to match
           || (v === "match" && matchSource("all").length < 4)
-          // it is written and marked by the sheet's AI, which the artifact copy cannot reach
-          || (v === "practice" && MODE !== "static");
+          // its tests come through the sheet, which the artifact copy cannot reach
+          || (v === "test" && MODE !== "static");
       }
     }
     var addRow = document.getElementById("shelf-add");
@@ -3142,7 +3144,7 @@
   function trTo() { return trDir.split("-")[1]; }
 
   /* Places with no list beside them: what is there is the whole page. */
-  function soloView() { return view === "translate" || view === "match" || view === "practice"; }
+  function soloView() { return view === "translate" || view === "match" || view === "test"; }
 
   /* ---- flashcards: words matched to their meanings -------------------------
 
@@ -3358,486 +3360,1131 @@
     else if (ev.key === "Enter" && matchDone() && !(t && t.tagName === "BUTTON")) { ev.preventDefault(); newRound(); drawDetail(); }
   }, true);
 
-  /* ---- practice: speaking, by translating and being marked -----------------
+  /* ---- test: the four papers of an IELTS, sat against the clock ------------
 
-     A course of everyday situations, easy to harder, each a set of sentences
-     to put into English or into Vietnamese. The sentences are written for the
-     lesson by the sheet's AI, with words from the notebook worked in where
-     they fit; each answer is marked by the same AI — a score, what was wrong
-     and why, the answer put right, and better ways to say it. A sentence
-     answered badly comes back later to be tried again. What has been done is
-     kept in the sheet, so a phone and a laptop agree on it. */
-  var COURSE = [
-    { unit: "Everyday basics", level: "A2", lessons: [
-      ["greet", "Greetings and introductions", "saying hello, introducing yourself and others, asking how someone is"],
-      ["small", "Small talk", "the weather, the weekend, how things are going"],
-      ["family", "Family and friends", "talking about the people in your life"],
-      ["routine", "Daily routine", "what you do every day, times, habits"],
-      ["hobby", "Free time and hobbies", "what you like doing, how often, inviting someone along"]] },
-    { unit: "Out and about", level: "A2–B1", lessons: [
-      ["food", "At a restaurant or café", "ordering, asking about the menu, paying, small problems"],
-      ["shop", "Shopping", "prices, sizes, asking for something, returning an item"],
-      ["way", "Asking the way", "directions, how far, getting lost"],
-      ["move", "Getting around", "taxis, buses, trains, tickets, delays"],
-      ["hotel", "At a hotel", "checking in and out, asking for things, complaints"]] },
-    { unit: "At work", level: "B1", lessons: [
-      ["colleague", "Meeting colleagues", "introducing yourself at work, what your job is, the team"],
-      ["meet", "Arranging a meeting", "finding a time, moving a meeting, confirming"],
-      ["call", "Phone calls and messages", "calling, leaving a message, asking someone to repeat"],
-      ["update", "Updates on work", "progress, deadlines, problems, what comes next"],
-      ["help", "Asking for help", "asking someone to explain, check or help, and thanking them"]] },
-    { unit: "Opinions and feelings", level: "B1–B2", lessons: [
-      ["agree", "Agreeing and disagreeing", "politely agreeing, disagreeing, partly agreeing"],
-      ["suggest", "Suggestions and advice", "recommending, advising, responding to advice"],
-      ["complain", "Complaining politely", "saying something is wrong without being rude"],
-      ["sorry", "Apologising and explaining", "saying sorry, explaining what happened, making it right"],
-      ["plan", "Making plans", "inviting, accepting, declining, changing plans"]] },
-    { unit: "Bigger conversations", level: "B2", lessons: [
-      ["doctor", "At the doctor's", "symptoms, how long, advice and medicine"],
-      ["interview", "A job interview", "experience, strengths, why this job, questions to ask"],
-      ["trouble", "Travel problems", "lost luggage, missed flights, asking for a refund"],
-      ["news", "News and technology", "talking about what is happening and what you think of it"],
-      ["deal", "Negotiating", "asking for a better price or terms, finding a middle way"]] }
-  ];
-  var PRAC_KEY = "engrowdict:practice:v1";
-  var PRAC_SESS = "engrowdict:pracsess:v1";
-  var prac = null;          // the session open: { id, title, level, items, i, results, state, msg }
-  var pracBusy = false;
+     Five places in one: a tab for each paper, and one for the four of them
+     sat together. Reading is the one that is here; the others say so.
 
-  function lessonById(id) {
-    for (var u = 0; u < COURSE.length; u++) {
-      for (var l = 0; l < COURSE[u].lessons.length; l++) {
-        var x = COURSE[u].lessons[l];
-        if (x[0] === id) return { id: x[0], title: x[1], goal: x[2], level: COURSE[u].level };
-      }
+     A paper comes from one of two places — written by the sheet's AI, or put
+     in by the reader out of a book of their own — and is the same thing
+     whichever it was: up to three parts, each a passage, its questions in the
+     marks the Questions place already reads, and a key. The key is kept apart
+     from the questions, a line to an answer with its number in front, because
+     that is how a book prints one and so how it will be pasted.
+
+     What is kept, here and in two tabs of the sheet: the papers, and every
+     sitting of one. Neither tab is one the sync publishes. A paper out of a
+     book is somebody's copyright and the site is public, so it stays in the
+     sheet and in this browser. */
+  var TEST_KEY = "engrowdict:tests:v1";     // { papers: {id: paper}, runs: [...], prefs: {} }
+  var SIT_KEY = "engrowdict:sit:v1";        // the sitting under way
+  var TEST_TABS = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"],
+                   ["speaking", "Speaking"], ["mock", "Mock exam"]];
+  var test = { tab: "reading", open: false, part: 0, make: null, form: null, review: null, msg: "" };
+  var sit;                   // undefined until it has been looked for, then null or the sitting
+  var tests = null;
+
+  function testStore() {
+    if (tests) return tests;
+    try { tests = JSON.parse(localStorage.getItem(TEST_KEY) || "null"); } catch (err) { tests = null; }
+    if (!tests || typeof tests !== "object") tests = {};
+    tests.papers = tests.papers || {};
+    tests.runs = tests.runs || [];
+    tests.prefs = tests.prefs || {};
+    return tests;
+  }
+
+  /* False when the browser would not take it. Papers the sheet also holds are
+     put down to their titles to make room, oldest first, and fetched again
+     when they are opened; one that is only here is never dropped. */
+  function testSave() {
+    var st = testStore();
+    for (;;) {
+      try { localStorage.setItem(TEST_KEY, JSON.stringify(st)); return true; } catch (err) { /* full */ }
+      var spare = Object.keys(st.papers).map(function (k) { return st.papers[k]; })
+        .filter(function (p) { return p.up && p.parts && !(sit && sit.paper === p.id); })
+        .sort(function (a, b) { return a.at - b.at; })[0];
+      if (!spare) return false;
+      st.papers[spare.id] = paperStub(spare);
     }
-    return null;
   }
 
-  function pracStore() {
-    var s;
-    try { s = JSON.parse(localStorage.getItem(PRAC_KEY) || "null"); } catch (err) { s = null; }
-    if (!s || typeof s !== "object") s = {};
-    s.lessons = s.lessons || {};
-    s.review = s.review || [];
-    s.prefs = s.prefs || {};
-    s.at = s.at || 0;
-    return s;
-  }
-  function pracSave(s, quiet) {
-    s.at = Date.now();
-    try { localStorage.setItem(PRAC_KEY, JSON.stringify(s)); } catch (err) { /* quota */ }
-    if (!quiet) pracSend(s);
-  }
-  /* Up to the sheet, quietly: what is here is newer, or it would not have been
-     written. A sheet that has a newer copy says so, and the next visit takes it. */
-  function pracSend(s) {
-    if (!canWriteSheet()) return;
-    callSheet({ action: "practice", progress: s, at: s.at }).catch(function () { /* next time */ });
-  }
-  /* Down from the sheet, when the copy there is newer than this one. */
-  function pracFetch() {
-    if (!canWriteSheet()) return;
-    callSheet({ action: "getpractice" }).then(function (res) {
-      var here = pracStore();
-      if (res.progress && res.at > here.at) {
-        res.progress.at = res.at;
-        try { localStorage.setItem(PRAC_KEY, JSON.stringify(res.progress)); } catch (err) { /* quota */ }
-        if (view === "practice" && !prac) drawDetail();
-      } else if (here.at > (res.at || 0) && (Object.keys(here.lessons).length || here.review.length)) {
-        pracSend(here);
-      }
-    }, function () { /* an older script, or offline: this device's copy stands */ });
+  function paperStub(p) {
+    return { id: p.id, title: p.title, skill: p.skill, from: p.from, minutes: p.minutes, at: p.at,
+             count: p.count, passages: p.passages || (p.parts || []).length, up: true };
   }
 
-  function keepSession() {
-    try {
-      if (prac && prac.state !== "end") localStorage.setItem(PRAC_SESS, JSON.stringify(prac));
-      else localStorage.removeItem(PRAC_SESS);
-    } catch (err) { /* quota */ }
-  }
-  function readSession() {
-    try { return JSON.parse(localStorage.getItem(PRAC_SESS) || "null"); } catch (err) { return null; }
+  function testId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
 
-  /* Words of the reader's own to work into the sentences: the ones they added
-     first, then any from the notebook, a few at a time. */
-  function studyWords() {
-    var mine = shuffled(entries.filter(function (e) { return e.mine && e.type !== "idiom"; }));
-    var rest = shuffled(entries.filter(function (e) { return !e.mine && e.type === "word"; })).slice(0, 40);
-    return mine.concat(rest).slice(0, 6).map(function (e) { return e.word; });
-  }
-
-  function dirLabel(d) { return d === "en2vi" ? "English → Vietnamese" : "Vietnamese → English"; }
-
-  function startLesson(id) {
-    var l = lessonById(id);
-    if (!l || pracBusy) return;
-    var st = pracStore();
-    prac = { id: id, title: l.title, level: l.level, items: [], i: 0, results: [], state: "load", msg: "" };
-    drawDetail();
-    pracBusy = true;
-    var seen = (st.lessons[id] && st.lessons[id].seen) || [];
-    callSheet({ action: "drill", lesson: l, n: 8, dir: st.prefs.dir || "mix",
-                words: st.prefs.noWords ? [] : studyWords(), avoid: seen })
-      .then(function (res) {
-        if (!prac || prac.id !== id) return;
-        prac.items = res.items;
-        prac.state = "ask";
-        prac.by = res.by;
-        keepSession();
-      }, function (err) {
-        if (!prac || prac.id !== id) return;
-        prac.state = "fail";
-        prac.msg = pracWhy(err);
-      }).then(function () { pracBusy = false; if (view === "practice") drawDetail(); });
-  }
-
-  function startReview() {
-    var st = pracStore();
-    if (!st.review.length) return;
-    var items = st.review.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); }).slice(0, 8)
-      .map(function (r) { return { dir: r.dir, src: r.src, ref: r.ref, uses: [], lesson: r.lesson }; });
-    prac = { id: "review", title: "Sentences to go over again", level: "", items: items, i: 0,
-             results: [], state: "ask", msg: "" };
-    keepSession();
-    drawDetail();
-  }
-
-  function pracWhy(err) {
+  function testWhy(err) {
     var m = String(err && err.message || err);
-    if (/unknown request/i.test(m)) return "This sheet's Apps Script is older than the page: deploy the new sheet-sync.gs (Deploy → Manage deployments → new version) and try again.";
+    if (/unknown request/i.test(m)) {
+      return "This sheet's Apps Script is older than the page: paste in the new sheet-sync.gs and deploy it "
+        + "(Deploy → Manage deployments → new version), then try again.";
+    }
     if (/No AI key/i.test(m)) return "The sheet has no AI key yet. Set one in Settings → AI key (Gemini is free), then try again.";
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "Could not reach the sheet.";
     return m;
   }
 
-  function checkAnswer(answer) {
-    if (!prac || pracBusy) return;
-    var it = prac.items[prac.i];
-    prac.results[prac.i] = { answer: answer, grade: null };
-    prac.state = "mark";
-    prac.msg = "";
-    drawDetail();
-    pracBusy = true;
-    var at = prac.i, id = prac.id;
-    callSheet({ action: "grade", dir: it.dir, src: it.src, ref: it.ref, answer: answer })
-      .then(function (res) {
-        if (!prac || prac.id !== id || prac.i !== at) return;
-        prac.results[at].grade = res;
-        prac.state = "shown";
-        noteResult(it, res.score);
-        keepSession();
-      }, function (err) {
-        if (!prac || prac.id !== id || prac.i !== at) return;
-        prac.state = "ask";
-        prac.msg = pracWhy(err);
-      }).then(function () {
-        pracBusy = false;
-        if (view === "practice") {
-          drawDetail();
-          var n = document.getElementById("prac-next");
-          if (n) n.focus();
-        }
+  function testRedraw() { if (view === "test") drawDetail(); }
+
+  /* ---- between the browser and the sheet ---------------------------------- */
+
+  function sendPaper(p) {
+    if (!canWriteSheet()) return Promise.resolve(false);
+    return callSheet({ action: "puttest", test: { id: p.id, title: p.title, skill: p.skill, from: p.from,
+      minutes: p.minutes, at: p.at, count: p.count, parts: p.parts } })
+      .then(function () { p.up = true; testSave(); return true; });
+  }
+
+  function sendRun(r) {
+    if (!canWriteSheet()) return Promise.resolve(false);
+    return callSheet({ action: "testresult", run: r }).then(function () { r.up = true; testSave(); return true; });
+  }
+
+  /* What the sheet has that this browser does not, and the other way round.
+     A paper known to have been in the sheet and no longer there was deleted
+     on another device, and goes from here as well. */
+  function testFetch() {
+    if (!canWriteSheet()) return;
+    callSheet({ action: "gettests" }).then(function (res) {
+      var st = testStore(), there = {}, had = {};
+      (res.tests || []).forEach(function (t) {
+        there[t.id] = true;
+        var mine = st.papers[t.id];
+        if (sit && sit.paper === t.id && mine) return;      // not changed under somebody sitting it
+        if (!mine || t.at > mine.at) { t.up = true; st.papers[t.id] = t; }
       });
-  }
-
-  /* A sentence under 7 is kept to come back to; one gone over again and now
-     got right, 8 or more, is let go. */
-  function noteResult(it, score) {
-    var st = pracStore();
-    var k = norm(it.src);
-    var had = -1;
-    for (var i = 0; i < st.review.length; i++) if (norm(st.review[i].src) === k) { had = i; break; }
-    if (score >= 8 && had > -1) st.review.splice(had, 1);
-    else if (score < 7) {
-      if (had > -1) { st.review[had].misses = (st.review[had].misses || 1) + 1; st.review[had].at = Date.now(); }
-      else st.review.push({ dir: it.dir, src: it.src, ref: it.ref, lesson: prac.id === "review" ? it.lesson : prac.id,
-                            misses: 1, at: Date.now() });
-      if (st.review.length > 60) st.review = st.review.slice(-60);
-    }
-    pracSave(st, true);
-  }
-
-  function nextItem() {
-    if (!prac) return;
-    if (prac.i < prac.items.length - 1) { prac.i++; prac.state = "ask"; prac.msg = ""; keepSession(); drawDetail(); return; }
-    // the end: the lesson's score, kept with its best
-    var marks = prac.results.map(function (r) { return r && r.grade ? r.grade.score : 0; });
-    var pct = Math.round(10 * marks.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, marks.length));
-    var st = pracStore();
-    if (prac.id !== "review") {
-      var was = st.lessons[prac.id] || { best: 0, runs: 0, seen: [] };
-      was.best = Math.max(was.best || 0, pct);
-      was.last = pct;
-      was.runs = (was.runs || 0) + 1;
-      was.at = Date.now();
-      was.seen = (was.seen || []).concat(prac.items.map(function (x) { return x.src; })).slice(-24);
-      st.lessons[prac.id] = was;
-    }
-    pracSave(st);
-    prac.state = "end";
-    prac.pct = pct;
-    keepSession();
-    drawDetail();
-  }
-
-  function scoreClass(n) { return n >= 8 ? "good" : n >= 5 ? "fair" : "poor"; }
-
-  function practiceView() {
-    if (!prac) {
-      var kept = readSession();
-      if (kept && kept.items && kept.items.length && kept.state !== "load") {
-        prac = kept;
-        if (prac.state === "mark") prac.state = "ask";
-      }
-    }
-    return prac ? sessionView() : courseView();
-  }
-
-  function courseView() {
-    var st = pracStore();
-    var w = el("div", "practice");
-    w.id = "practice";
-    var head = el("div", "prac-head");
-    var h = el("div");
-    h.appendChild(el("h1", "prac-title", "Practice: translate and be marked"));
-    h.appendChild(el("p", "prac-sub",
-      "Everyday situations, easy to harder. Each lesson is eight sentences to put into English or into Vietnamese; "
-      + "the AI marks each one, puts it right and says why. Sentences you get wrong come back to go over again."));
-    head.appendChild(h);
-    w.appendChild(head);
-
-    if (!canWriteSheet()) {
-      var need = el("div", "prac-need");
-      need.appendChild(el("p", null, "Practice writes its sentences and marks your answers with the sheet's AI, "
-        + "so it needs the sheet's Web App link and passcode, and an AI key."));
-      var go = el("button", "btn btn-primary", "Open Settings");
-      go.type = "button";
-      go.addEventListener("click", function () { openSettings(); });
-      need.appendChild(go);
-      w.appendChild(need);
-    }
-
-    var tools = el("div", "prac-tools");
-    var dir = el("select");
-    dir.id = "prac-dir";
-    dir.setAttribute("aria-label", "Which way to translate");
-    [["mix", "Both ways"], ["vi2en", "Vietnamese → English"], ["en2vi", "English → Vietnamese"]].forEach(function (o) {
-      var op = el("option", null, o[1]);
-      op.value = o[0];
-      dir.appendChild(op);
+      Object.keys(st.papers).forEach(function (id) {
+        var p = st.papers[id];
+        if (there[id] || (sit && sit.paper === id)) return;
+        if (p.up) delete st.papers[id];
+        else sendPaper(p).catch(function () { /* the next visit tries again */ });
+      });
+      st.runs.forEach(function (r) { had[r.id] = true; });
+      (res.runs || []).forEach(function (r) { if (!had[r.id]) { r.up = true; st.runs.push(r); } });
+      st.runs.sort(function (a, b) { return b.at - a.at; });
+      testSave();
+      st.runs.forEach(function (r) { if (!r.up) sendRun(r).catch(function () { /* as above */ }); });
+      test.msg = "";
+      if (!test.open && !test.review && !test.form) testRedraw();
+    }, function (err) {
+      test.msg = testWhy(err);
+      if (!test.open && !test.review && !test.form) testRedraw();
     });
-    dir.value = st.prefs.dir || "mix";
-    dir.addEventListener("change", function () { var s = pracStore(); s.prefs.dir = dir.value; pracSave(s); });
-    tools.appendChild(dir);
-    var wl = el("label", "prac-check");
-    var wc = el("input");
-    wc.type = "checkbox";
-    wc.id = "prac-words";
-    wc.checked = !st.prefs.noWords;
-    wc.addEventListener("change", function () { var s = pracStore(); s.prefs.noWords = !wc.checked; pracSave(s); });
-    wl.appendChild(wc);
-    wl.appendChild(document.createTextNode(" Work in words from my notebook"));
-    tools.appendChild(wl);
-    w.appendChild(tools);
+  }
 
-    if (st.review.length) {
-      var rv = el("button", "prac-review");
-      rv.type = "button";
-      rv.id = "prac-review";
-      rv.appendChild(el("span", "prac-review-n", String(st.review.length)));
-      rv.appendChild(el("span", null, st.review.length === 1 ? "sentence to go over again" : "sentences to go over again"));
-      rv.disabled = !canWriteSheet();
-      rv.addEventListener("click", startReview);
-      w.appendChild(rv);
+  /* The whole of a paper: from here, or from the sheet when only its title is. */
+  function wholePaper(id) {
+    var p = testStore().papers[id];
+    if (p && p.parts) return Promise.resolve(p);
+    if (!p || !canWriteSheet()) return Promise.reject(new Error("That test is not on this device."));
+    return callSheet({ action: "gettest", id: id }).then(function (res) {
+      res.test.up = true;
+      testStore().papers[id] = res.test;
+      testSave();
+      return res.test;
+    });
+  }
+
+  /* ---- a paper, read ------------------------------------------------------ */
+
+  /* A passage out of a book has its paragraphs lettered, on the line or on a
+     line of their own. A letter counts only when A, B and C are all there in
+     order: "A new study" opens with one too, and is not paragraph A. */
+  function testParas(text) {
+    var lines = String(text || "").split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var found = [];
+    lines.forEach(function (line, i) {
+      var m = /^([A-Z])(?:[.)]?\s+\1)?(?:[.)]?\s+|[.)]?$)/.exec(line);
+      if (!m) return;
+      var want = String.fromCharCode(65 + found.length);
+      /* "A." or an A by itself is a label for certain; "A new study" may not be. */
+      var sure = /[.)]/.test(m[0]) || line === m[1];
+      var one = { i: i, mark: m[1], cut: m[0].length, sure: sure };
+      if (m[1] === want) found.push(one);
+      else if (m[1] === "A" && found.length === 1 && (sure || !found[0].sure)) found[0] = one;
+    });
+    if (found.length < 3) found = [];
+    var by = {}, out = [], held = "";
+    found.forEach(function (f) { by[f.i] = f; });
+    lines.forEach(function (line, i) {
+      var f = by[i], mark = held;
+      if (f) { mark = f.mark; line = line.slice(f.cut).trim(); }
+      if (!line) { held = mark; return; }
+      held = "";
+      out.push(mark ? { text: line, mark: mark } : { text: line });
+    });
+    return out;
+  }
+
+  /* The parts with their questions read, numbered straight through the paper.
+     A part that starts again from 1 is carried on from the one before; one
+     that says where it starts is left where it says. */
+  function readPaper(p, run) {
+    var last = 0;
+    return (p.parts || []).map(function (part) {
+      var r = { title: part.title, paras: testParas(part.text), sit: run || { answers: {} } };
+      var set = parseQuiz(part.quiz, quizMarks(r));
+      var first = set.slots.reduce(function (a, x) { return Math.min(a, x.n); }, Infinity);
+      if (first <= last) {
+        var by = last + 1 - first;
+        set.slots.forEach(function (x) { x.n += by; });
+      }
+      set.slots.forEach(function (x) { last = Math.max(last, x.n); });
+      return { part: part, r: r, set: set };
+    });
+  }
+
+  function paperCount(p) {
+    return readPaper(p).reduce(function (n, x) { return n + x.set.slots.length; }, 0);
+  }
+
+  /* The lines of a key, by number: "14 TRUE", "14. TRUE", "14) TRUE", and
+     "21-22 B, D" for two answers to one question. */
+  function readKey(text) {
+    var out = {};
+    String(text || "").split(/\r?\n/).forEach(function (line) {
+      var m = /^\s*(\d{1,2})(?:\s*(?:[-–—&,]|and)\s*(\d{1,2}))?\s*[.):\-–]?\s+(\S.*?)\s*$/.exec(line);
+      if (!m) return;
+      var from = Number(m[1]), to = Number(m[2] || 0);
+      if (to > from && to - from < 6) {
+        var each = m[3].replace(/\(?in (either|any) order\)?/i, "").split(/\s*(?:[,&\/]|\band\b)\s*|\s+/).filter(Boolean);
+        if (each.length === to - from + 1) {
+          each.forEach(function (v, i) { out[from + i] = v; });
+          return;
+        }
+      }
+      if (to) return;
+      out[from] = m[3];
+    });
+    return out;
+  }
+
+  function paperKey(p) {
+    return readKey((p.parts || []).map(function (x) { return x.key || ""; }).join("\n"));
+  }
+
+  /* An answer with what is not being tested taken off it: capitals, spacing,
+     a hyphen or none, the comma in 10,000, a full stop at the end. */
+  function plainAns(s) {
+    return String(s == null ? "" : s).toLowerCase().replace(/[’‘`]/g, "'").replace(/["“”]/g, "")
+      .replace(/(\d),(?=\d{3})/g, "$1").replace(/[-–—]/g, " ")
+      .replace(/[.,;:!?]+(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  /* Everything a key line allows: "taxi / cab" is either, and "(the) coast" is
+     with or without. */
+  function keyAllows(want) {
+    var out = [];
+    [want].concat(String(want).split(/\s*[\/;]\s*|\s+OR\s+/)).forEach(function (one) {
+      out.push(plainAns(one.replace(/[()]/g, "")));
+      out.push(plainAns(one.replace(/\([^)]*\)/g, " ")));
+    });
+    return out.filter(Boolean);
+  }
+
+  function ansRight(given, want, slot) {
+    if (!String(given || "").trim()) return false;
+    if (slot.pick && slot.pick.length) {
+      var up = function (v) {
+        var u = String(v).trim().replace(/[.)]$/, "").replace(/\s+/g, " ").toUpperCase();
+        var judged = slot.pick.indexOf("NOT GIVEN") > -1;
+        return judged && SHORTHAND[u] || u;
+      };
+      return up(given) === up(want);
+    }
+    return keyAllows(want).indexOf(plainAns(given)) > -1;
+  }
+
+  /* The paper marked. A question nobody gave a key for is not counted against
+     anyone: it is listed with nothing to say about it. */
+  function markPaper(p, answers) {
+    var key = paperKey(p), rows = [], raw = 0, total = 0;
+    readPaper(p).forEach(function (x, pi) {
+      x.set.tasks.forEach(function (t) {
+        var manys = {};
+        t.rows.forEach(function (row) {
+          if (row.kind === "many") row.slots.forEach(function (s) { manys[s.n] = row.slots; });
+        });
+        t.slots.forEach(function (s) {
+          var want = key[s.n] || s.ans || "", given = answers[s.n] || "", good;
+          var row = { n: s.n, part: pi, kind: t.kind, want: want, given: given };
+          if (manys[s.n]) {
+            /* "Choose TWO": which box each letter went in is nobody's
+               business, so it is right if it is any of the letters wanted. */
+            good = manys[s.n].some(function (o) { return ansRight(given, key[o.n] || "", s); });
+          } else good = ansRight(given, want, s);
+          if (want) {
+            total++;
+            row.ok = !!good;
+            if (good) raw++;
+          }
+          rows.push(row);
+        });
+      });
+    });
+    return { rows: rows, raw: raw, total: total, band: bandOf(raw, total) };
+  }
+
+  /* Academic Reading, right answers out of 40 to a band. The published table is an
+     average — each real paper has its own — and a shorter one is scaled up to
+     forty first, which is rougher again: every place it is shown says "about". */
+  var READING_BANDS = [[39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5], [23, 6], [19, 5.5],
+                       [15, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5], [1, 2]];
+  function bandOf(raw, total) {
+    if (!total) return 0;
+    var n = Math.round(raw / total * 40);
+    for (var i = 0; i < READING_BANDS.length; i++) if (n >= READING_BANDS[i][0]) return READING_BANDS[i][1];
+    return 0;
+  }
+  function bandSay(b) { return b ? b.toFixed(1) : "–"; }
+  function bandClass(b) { return b >= 7 ? "good" : b >= 5.5 ? "fair" : "poor"; }
+
+  /* ---- a paper written by the AI -------------------------------------------
+
+     A passage and its questions at a time, three asks for a whole paper. What
+     is asked for is decided here — the subject, how hard, which kinds of
+     question and how many — and what comes back is put together here too:
+     the letters and numerals are given out by the page and the choices
+     shuffled, so a model that always puts the right answer second gives
+     nothing away. An answer that cannot be right is not let through. */
+  var TOPICS = ["the history of an everyday object", "animal behaviour", "a lost or ancient city", "how memory works",
+    "urban planning and transport", "marine biology", "the archaeology of food", "language and how children learn it",
+    "renewable energy", "the psychology of decisions", "the history of medicine", "volcanoes and earthquakes",
+    "sleep and the body", "the economics of tourism", "architecture and climate", "plants and how they defend themselves",
+    "museums and how they are changing", "artificial light and nature", "the history of maps", "work and motivation",
+    "water supply in dry places", "music and the brain", "insects and farming", "the design of schools",
+    "space exploration", "handwriting and technology", "forests and fire", "the science of ageing", "glass, paper or silk",
+    "noise and health"];
+  var PLANS = [
+    [[["notes", 6], ["tfng", 7]], [["tfng", 7], ["summary", 6]], [["tfng", 6], ["notes", 7]]],
+    [[["headings", 7], ["summary", 6]], [["info", 5], ["features", 4], ["summary", 4]], [["headings", 7], ["features", 3], ["summary", 3]]],
+    [[["choice", 4], ["ynng", 6], ["summary", 4]], [["choice", 5], ["ynng", 5], ["features", 4]], [["ynng", 6], ["choice", 4], ["notes", 4]]]
+  ];
+  var LEVELS = [["6", "Around band 6"], ["7", "Around band 7"], ["8", "Band 8 and over"]];
+  var KIND_SAY = { tfng: "True / False / Not Given", ynng: "Yes / No / Not Given", choice: "Multiple choice",
+    match: "Matching", notes: "Notes", summary: "Summary", table: "Table", sentence: "Sentence completion",
+    short: "Short answers" };
+  var ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
+
+  function anyOf(list) { return list[Math.floor(Math.random() * list.length)]; }
+
+  /* One line with nothing in it the marks would read as a mark. */
+  function plainLine(s) {
+    return String(s == null ? "" : s).replace(/\s+/g, " ").trim()
+      .replace(/^(?:[-*#!?@>|]\s*)+/, "").replace(/^\d{1,2}[.)]\s+/, "").replace(/\s=\s/g, " is ").trim();
+  }
+
+  /* What the model wrote, as a part of a paper numbered from `from`. */
+  function partFromAi(raw, from) {
+    var text = (raw.paragraphs || []).map(function (p) {
+      return plainLine(p && typeof p === "object" ? p.text : p).replace(/^\(?[A-Z][.)]\s+/, "");
+    }).filter(Boolean);
+    function words(s) { return " " + plainAns(s).replace(/[^\p{L}\p{N}'%$£.]+/gu, " ").trim() + " "; }
+    var hay = words(text.join(" "));
+    var lettered = (raw.tasks || []).some(function (t) { return t && (t.type === "headings" || t.type === "info"); });
+    var letters = text.map(function (_, i) { return letterAt(i); });
+    var n = from, quiz = [], key = [], why = [];
+
+    function took(ans, q) {
+      key.push(n + " " + ans);
+      var quote = plainLine(q && q.quote), say = plainLine(q && q.why);
+      /* The words it says it is leaning on, only where they are there. */
+      if (quote && hay.indexOf(words(quote)) < 0) quote = "";
+      if (quote || say) why.push(n + ". " + (quote ? "“" + quote + "” " : "") + say);
+      n++;
+    }
+    /* Which of the choices an answer is: said in full, as asked, or by letter. */
+    function which(list, ans) {
+      var a = plainAns(ans);
+      for (var i = 0; i < list.length; i++) if (plainAns(list[i]) === a) return i;
+      var m = /^([a-z])$/.exec(a);
+      return m && m[1].charCodeAt(0) - 97 < list.length ? m[1].charCodeAt(0) - 97 : -1;
+    }
+    function uniq(list) {
+      var seen = {};
+      return (list || []).map(plainLine).filter(function (x) {
+        var k = plainAns(x);
+        if (!k || seen[k]) return false;
+        return (seen[k] = true);
+      });
     }
 
-    COURSE.forEach(function (u) {
-      var sec = el("section", "prac-unit");
-      var uh = el("h2", "prac-unit-h", u.unit);
-      uh.appendChild(el("span", "prac-level", u.level));
-      sec.appendChild(uh);
-      var grid = el("div", "prac-grid");
-      u.lessons.forEach(function (x) {
-        var b = el("button", "prac-lesson");
-        b.type = "button";
-        b.id = "lesson-" + x[0];
-        b.disabled = !canWriteSheet();
-        b.appendChild(el("span", "pl-title", x[1]));
-        b.appendChild(el("span", "pl-goal", x[2]));
-        var rec = st.lessons[x[0]];
-        var badge = el("span", "pl-best" + (rec ? " " + scoreClass(rec.best / 10) : ""),
-          rec ? "Best " + rec.best + "% · " + plural(rec.runs, "time", "times") : "Not tried yet");
-        b.appendChild(badge);
-        b.addEventListener("click", function () { startLesson(x[0]); });
-        grid.appendChild(b);
+    (raw.tasks || []).forEach(function (t) {
+      if (!t) return;
+      var qs = (t.questions || []).filter(function (q) { return q && typeof q === "object"; });
+      var lines = [], start = n;
+
+      if (t.type === "tfng" || t.type === "ynng") {
+        var sets = t.type === "tfng" ? TFNG : YNNG;
+        qs.forEach(function (q) {
+          var a = String(q.answer).trim().toUpperCase();
+          a = SHORTHAND[a] || a;
+          if (sets.indexOf(a) < 0 || !plainLine(q.q)) return;
+          lines.push(plainLine(q.q));
+          took(a, q);
+        });
+        if (lines.length) quiz.push("? " + t.type + " " + start, t.type === "tfng"
+          ? "! Do the following statements agree with the information given in the passage? Choose TRUE, FALSE or NOT GIVEN."
+          : "! Do the following statements agree with the claims of the writer? Choose YES, NO or NOT GIVEN.");
+      } else if (t.type === "choice") {
+        qs.forEach(function (q) {
+          var opts = uniq(q.options), at = which((q.options || []).map(plainLine), q.answer);
+          var good = at < 0 ? "" : plainLine(q.options[at]);
+          if (opts.length < 3 || !good || !plainLine(q.q)) return;
+          opts = shuffled(opts);
+          lines.push(plainLine(q.q));
+          opts.forEach(function (o) { lines.push("- " + o); });
+          took(letterAt(which(opts, good)), q);
+        });
+        if (lines.length) quiz.push("? choice " + start, "! Choose the correct letter.");
+      } else if (t.type === "headings") {
+        var ok = {}, order = [];
+        qs.forEach(function (q) {
+          var p = String(q.q || "").replace(/^\s*(paragraph|section)\s+/i, "").trim().toUpperCase();
+          var h = plainLine(q.answer);
+          if (letters.indexOf(p) < 0 || ok[p] || !h) return;
+          ok[p] = { h: h, q: q };
+          order.push(p);
+        });
+        var heads = shuffled(uniq(order.map(function (p) { return ok[p].h; }).concat(t.extra || []))).slice(0, ROMAN.length);
+        order = order.filter(function (p) { return which(heads, ok[p].h) > -1; }).sort();
+        order.forEach(function (p) {
+          lines.push("Paragraph " + p);
+          took(ROMAN[which(heads, ok[p].h)], ok[p].q);
+        });
+        if (lines.length) {
+          quiz.push("? match " + start, "! Choose the correct heading for each paragraph from the list of headings.");
+          heads.forEach(function (h, i) { quiz.push("* " + ROMAN[i] + ". " + h); });
+        }
+      } else if (t.type === "info") {
+        qs.forEach(function (q) {
+          var p = String(q.answer || "").replace(/^\s*(paragraph|section)\s+/i, "").trim().toUpperCase();
+          if (letters.indexOf(p) < 0 || !plainLine(q.q)) return;
+          lines.push(plainLine(q.q));
+          took(p, q);
+        });
+        if (lines.length) quiz.push("? match " + start,
+          "! Which paragraph contains the following information? You may use any letter more than once.");
+      } else if (t.type === "features") {
+        var bank = shuffled(uniq(t.bank));
+        if (bank.length < 2) return;
+        qs.forEach(function (q) {
+          var at = which(bank, plainLine(q.answer));
+          if (at < 0 || plainAns(q.answer).length < 2 || !plainLine(q.q)) return;
+          lines.push(plainLine(q.q));
+          took(letterAt(at), q);
+        });
+        if (lines.length) {
+          quiz.push("? match " + start, "! Match each statement with the correct item from the box. You may use any letter more than once.");
+          bank.forEach(function (b, i) { quiz.push("* " + letterAt(i) + ". " + b); });
+        }
+      } else if (t.type === "summary" || t.type === "notes") {
+        var g = 0;
+        if (plainLine(t.title)) lines.push("# " + plainLine(t.title));
+        String(Array.isArray(t.text) ? t.text.join("\n") : t.text || "").split(/\n+/).forEach(function (line) {
+          line = plainLine(line);
+          if (!line) return;
+          line = line.replace(/(?:\(\d{1,2}\)\s*)?_{2,}(?:\{[^}]*\})?/g, function () {
+            var q = qs[g++], a = q ? plainLine(q.answer) : "";
+            /* A word that is not in the passage, or a string of them, is not
+               an answer anybody could find. The gap is filled in and the
+               sentence reads on. */
+            if (!a) return "…";
+            if (a.split(/\s+/).length > 2 || hay.indexOf(words(a)) < 0) return a;
+            took(a, q);
+            return "___";
+          });
+          lines.push((t.type === "notes" ? "- " : "") + line);
+        });
+        if (n > start) quiz.push("? " + t.type + " " + start,
+          "! Complete the " + t.type + ". Write NO MORE THAN TWO WORDS from the passage for each answer.");
+        else lines = [];
+      }
+      if (lines.length) quiz = quiz.concat(lines, [""]);
+    });
+
+    return { count: n - from, part: {
+      title: plainLine(raw.title) || "Passage",
+      text: text.map(function (p, i) { return lettered ? letterAt(i) + ". " + p : p; }).join("\n"),
+      quiz: quiz.join("\n").trim(), key: key.join("\n"), why: why.join("\n") } };
+  }
+
+  /* One ask, and once more if what came back is short of questions. The part
+     is numbered later, when the ones before it are in. */
+  function askPart(job) {
+    function once() {
+      return callSheet({ action: "maketest", skill: "reading", topic: job.topic, level: job.level, tasks: job.tasks })
+        .then(function (res) {
+          var want = job.tasks.reduce(function (n, t) { return n + t[1]; }, 0);
+          var got = partFromAi(res.part || {}, 1).count;
+          if (got < want * 0.7) throw new Error("Only " + got + " of the " + want + " questions could be used");
+          return res.part;
+        });
+    }
+    return once().catch(function (err) {
+      if (/^Only /.test(err.message || "")) return once();
+      throw err;
+    });
+  }
+
+  function makeTest(whole) {
+    var prefs = testStore().prefs, own = String(prefs.topic || "").trim();
+    var tops = shuffled(TOPICS), at = whole ? [0, 1, 2] : [Math.floor(Math.random() * 3)];
+    test.make = { whole: whole, state: "going", parts: [], jobs: at.map(function (p, i) {
+      return { level: prefs.level || "7", topic: own || tops[i], tasks: anyOf(PLANS[p]) };
+    }) };
+    runMake();
+  }
+
+  /* The parts that are not in yet, at once. Started again after a failure it
+     asks only for the ones that are missing. */
+  function runMake() {
+    var mk = test.make, why = "";
+    mk.state = "going";
+    testRedraw();
+    Promise.all(mk.jobs.map(function (job, i) {
+      if (mk.parts[i]) return null;
+      return askPart(job).then(function (raw) {
+        mk.parts[i] = raw;
+        if (test.make === mk && !test.open && !test.review && !test.form) testRedraw();
+      }, function (err) { why = testWhy(err); });
+    })).then(function () {
+      if (test.make !== mk) return;              // cancelled while it was being written
+      if (why) { mk.state = "fail"; mk.msg = why; testRedraw(); return; }
+      var from = 1, parts = mk.parts.map(function (raw) {
+        var got = partFromAi(raw, from);
+        from += got.count;
+        return got.part;
       });
-      sec.appendChild(grid);
+      var p = { id: testId(), skill: "reading", from: "ai", at: Date.now(), count: from - 1, parts: parts,
+                minutes: mk.whole ? 60 : 20, title: parts.map(function (x) { return x.title; }).join(" · ") };
+      test.make = null;
+      testStore().papers[p.id] = p;
+      if (!testSave()) toast("This browser is out of room: the test may not be here after a reload.");
+      sendPaper(p).then(function () {
+        if (!test.open && !test.review && !test.form) testRedraw();
+      }, function () { /* the next visit sends it */ });
+      if (view === "test") toast("The test is ready", true);
+      testRedraw();
+    });
+  }
+
+  /* ---- sitting one --------------------------------------------------------- */
+
+  function sitting() {
+    if (sit !== undefined) return sit;
+    try { sit = JSON.parse(localStorage.getItem(SIT_KEY) || "null"); } catch (err) { sit = null; }
+    if (!sit || !sit.paper || !testStore().papers[sit.paper]) sit = null;
+    return sit;
+  }
+  function keepSit() {
+    try {
+      if (sit) localStorage.setItem(SIT_KEY, JSON.stringify(sit));
+      else localStorage.removeItem(SIT_KEY);
+    } catch (err) { /* private mode: it lasts as long as the page does */ }
+  }
+
+  function startSit(id) {
+    if (sitting() && !window.confirm("Another test is under way. Starting this one throws those answers away. Go on?")) return;
+    wholePaper(id).then(function (p) {
+      sit = { run: testId(), paper: id, answers: {}, left: (p.minutes || 60) * 60000, used: 0 };
+      keepSit();
+      openSit();
+    }, function (err) { toast(testWhy(err)); });
+  }
+
+  function openSit() {
+    wholePaper(sit.paper).then(function () {
+      test.open = true;
+      test.part = 0;
+      testRedraw();
+    }, function (err) { toast(testWhy(err)); });
+  }
+
+  /* The clock runs while the test is on the screen and stands still when it is
+     not. Measured rather than counted, because a tab in the background is
+     ticked once a minute; a longer gap than that is a laptop that was shut. */
+  var sitAt = 0, sitClock = 0;
+  function sitTick() {
+    var now = Date.now(), went = Math.min(now - sitAt, 90000);
+    sitAt = now;
+    if (!sit || !test.open || view !== "test") { clearInterval(sitClock); sitClock = 0; return; }
+    sit.left -= went;
+    sit.used += went;
+    keepSit();
+    if (sit.left <= 0) { toast("Time is up. This is how it went."); endSit(); return; }
+    paintClock();
+  }
+  /* Started when the test is drawn, wherever it was come back from. */
+  function runClock() {
+    if (sitClock) return;
+    sitAt = Date.now();
+    sitClock = setInterval(sitTick, 1000);
+  }
+
+  function clockSay(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2);
+  }
+  function paintClock() {
+    var c = document.getElementById("sit-clock");
+    if (!c) return;
+    c.textContent = clockSay(sit.left);
+    c.classList.toggle("low", sit.left < 300000);
+  }
+
+  function askEndSit() {
+    var n = paperCount(testStore().papers[sit.paper]) - Object.keys(sit.answers).length;
+    if (window.confirm((n > 0 ? plural(n, "question is", "questions are") + " still empty. " : "") + "Hand the test in?")) endSit();
+  }
+
+  function endSit() {
+    var p = testStore().papers[sit.paper], m = markPaper(p, sit.answers);
+    var run = { id: sit.run, paper: p.id, title: p.title, skill: p.skill, at: Date.now(), raw: m.raw,
+                total: m.total, band: m.band, used: sit.used, answers: sit.answers };
+    testStore().runs.unshift(run);
+    if (!testSave()) toast("This browser is out of room: this result may not be here after a reload.");
+    sit = null;
+    keepSit();
+    test.open = false;
+    test.review = run.id;
+    test.part = -1;
+    sendRun(run).catch(function () { /* the next visit sends it */ });
+    testRedraw();
+  }
+
+  /* ---- what the reader sees ------------------------------------------------ */
+
+  function testBtn(text, cls, go, id) {
+    var b = el("button", "btn" + (cls ? " " + cls : ""), text);
+    b.type = "button";
+    if (id) b.id = id;
+    b.addEventListener("click", go);
+    return b;
+  }
+
+  function testBig() { return !!((test.open && sitting()) || test.review); }
+
+  function testView() {
+    if (test.open && sitting()) return sitView();
+    if (test.review) return reviewView();
+    if (test.form) return testForm();
+    var w = el("div", "tests"), tabs = el("div", "test-tabs");
+    w.id = "tests";
+    tabs.setAttribute("role", "tablist");
+    TEST_TABS.forEach(function (t) {
+      var b = el("button", "test-tab", t[1]);
+      b.type = "button";
+      b.id = "test-" + t[0];
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(test.tab === t[0]));
+      b.addEventListener("click", function () { test.tab = t[0]; drawDetail(); });
+      tabs.appendChild(b);
+    });
+    w.appendChild(tabs);
+    if (test.tab === "reading") readingHome(w);
+    else {
+      var name = TEST_TABS.filter(function (t) { return t[0] === test.tab; })[0][1];
+      w.appendChild(el("p", "test-soon", name + (test.tab === "mock"
+        ? " is not here yet. It puts the four papers together, so it comes once each of them is ready."
+        : " is not here yet. Reading is ready to use.")));
+    }
+    return w;
+  }
+
+  function readingHome(w) {
+    var st = testStore(), on = sitting();
+    if (test.msg) w.appendChild(el("p", "test-warn", test.msg));
+
+    if (on) {
+      var go = el("div", "test-on");
+      var said = el("div");
+      said.appendChild(el("b", null, st.papers[on.paper].title));
+      said.appendChild(el("span", "test-dim", "Under way · " + clockSay(on.left) + " left · "
+        + plural(Object.keys(on.answers).length, "answer", "answers") + " in"));
+      go.appendChild(said);
+      go.appendChild(testBtn("Carry on", "btn-primary", openSit, "sit-resume"));
+      w.appendChild(go);
+    }
+
+    var make = el("section", "test-make");
+    make.appendChild(el("h2", null, "A new test"));
+    if (test.make) makeProgress(make);
+    else if (!canWriteSheet()) {
+      make.appendChild(el("p", "test-dim", "The AI writes tests through your sheet, so it needs the sheet's Web App link, "
+        + "the passcode and an AI key. A test of your own can be put in without any of them."));
+    } else {
+      var row = el("div", "test-row");
+      var lev = el("select");
+      lev.id = "test-level";
+      lev.setAttribute("aria-label", "How hard");
+      LEVELS.forEach(function (l) { var o = el("option", null, l[1]); o.value = l[0]; lev.appendChild(o); });
+      lev.value = st.prefs.level || "7";
+      lev.addEventListener("change", function () { st.prefs.level = lev.value; testSave(); });
+      row.appendChild(lev);
+      var top = el("input");
+      top.id = "test-topic";
+      top.type = "text";
+      top.placeholder = "Any subject, or type one";
+      top.setAttribute("aria-label", "Subject");
+      top.value = st.prefs.topic || "";
+      top.addEventListener("input", function () { st.prefs.topic = top.value; testSave(); });
+      row.appendChild(top);
+      make.appendChild(row);
+    }
+    if (!test.make) {
+      var acts = el("div", "test-row");
+      if (canWriteSheet()) {
+        acts.appendChild(testBtn("Write a full test", "btn-primary", function () { makeTest(true); }, "make-full"));
+        acts.appendChild(testBtn("Write one passage", "", function () { makeTest(false); }, "make-one"));
+      } else acts.appendChild(testBtn("Open Settings", "", function () { openSettings(); }));
+      if (mayAdd()) acts.appendChild(testBtn("Put in my own test", "", function () { openTestForm(null); }, "test-own"));
+      make.appendChild(acts);
+      make.appendChild(el("p", "test-dim", "Academic Reading. Full: 3 passages, 40 questions, 60 minutes. "
+        + "One passage: 13 or 14 questions, 20 minutes."));
+    }
+    w.appendChild(make);
+
+    var list = Object.keys(st.papers).map(function (k) { return st.papers[k]; })
+      .filter(function (p) { return p.skill === "reading"; }).sort(function (a, b) { return b.at - a.at; });
+    var sec = el("section");
+    sec.appendChild(el("h2", null, "Tests"));
+    if (!list.length) sec.appendChild(el("p", "test-dim", "None yet."));
+    list.forEach(function (p) { sec.appendChild(paperRow(p, st)); });
+    w.appendChild(sec);
+
+    var runs = st.runs.filter(function (r) { return r.skill === "reading"; });
+    if (!runs.length) return;
+    var past = el("section");
+    past.appendChild(el("h2", null, "Results"));
+    runs.slice(0, 30).forEach(function (r) {
+      var b = el("button", "test-item");
+      b.type = "button";
+      b.dataset.run = r.id;
+      b.appendChild(el("span", "test-band " + bandClass(r.band), bandSay(r.band)));
+      var t = el("span", "test-name");
+      t.appendChild(el("b", null, r.title));
+      t.appendChild(el("span", "test-dim", r.raw + " of " + r.total + " · " + clockSay(r.used) + " · "
+        + new Date(r.at).toLocaleDateString("en-GB")));
+      b.appendChild(t);
+      b.addEventListener("click", function () { openReview(r); });
+      past.appendChild(b);
+    });
+    w.appendChild(past);
+  }
+
+  function makeProgress(box) {
+    var mk = test.make, got = mk.parts.filter(Boolean).length;
+    var row = el("div", "test-row");
+    if (mk.state === "fail") {
+      box.appendChild(el("p", "test-warn", mk.msg));
+      row.appendChild(testBtn("Try again", "btn-primary", runMake, "make-again"));
+    } else {
+      box.appendChild(el("p", "test-wait", mk.jobs.length > 1
+        ? "Writing the test: " + got + " of " + mk.jobs.length + " passages in…" : "Writing the passage and its questions…"));
+      box.appendChild(el("p", "test-dim", "You can go and use the rest of the notebook meanwhile. Keep this page open."));
+    }
+    row.appendChild(testBtn("Cancel", "btn-quiet", function () { test.make = null; drawDetail(); }));
+    box.appendChild(row);
+  }
+
+  function paperRow(p, st) {
+    var row = el("div", "test-item");
+    row.dataset.paper = p.id;
+    var t = el("span", "test-name"), done = st.runs.filter(function (r) { return r.paper === p.id; });
+    t.appendChild(el("b", null, p.title));
+    var parts = p.parts ? p.parts.length : p.passages;
+    t.appendChild(el("span", "test-dim", (p.from === "ai" ? "Written by AI" : "My own") + " · "
+      + (parts ? plural(parts, "passage", "passages") + " · " : "") + plural(p.count, "question", "questions")
+      + " · " + p.minutes + " min" + (done.length ? " · done " + plural(done.length, "time", "times") : "")
+      + (!p.up && canWriteSheet() ? " · not in the sheet yet" : "")));
+    row.appendChild(t);
+    if (mayAdd()) {
+      row.appendChild(testBtn("Edit", "btn-quiet", function () {
+        wholePaper(p.id).then(openTestForm, function (err) { toast(testWhy(err)); });
+      }));
+      row.appendChild(testBtn("Delete", "btn-quiet", function () { dropPaper(p); }));
+    }
+    row.appendChild(testBtn(done.length ? "Take again" : "Start", "", function () { startSit(p.id); }));
+    return row;
+  }
+
+  function dropPaper(p) {
+    if (sitting() && sit.paper === p.id) { toast("That test is under way. Hand it in first."); return; }
+    if (!window.confirm("Delete “" + p.title + "”" + (p.up ? ", here and in the sheet" : "")
+      + "? Its results keep their scores, but the questions cannot be looked at again.")) return;
+    (p.up ? (canWriteSheet() ? callSheet({ action: "deltest", id: p.id })
+      : Promise.reject(new Error("It is in the sheet too, and the sheet is not linked here."))) : Promise.resolve())
+      .then(function () {
+        delete testStore().papers[p.id];
+        testSave();
+        testRedraw();
+      }, function (err) { toast("Not deleted: " + testWhy(err)); });
+  }
+
+  /* The passage on one side and its questions on the other, each scrolling by
+     itself, and every number along the foot, the way the computer test has it. */
+  function testShell(sets, bar, marks) {
+    var w = el("div", "sit");
+    w.id = "sit";
+    w.dataset.show = "text";
+    w.appendChild(bar);
+    var x = sets[test.part], body = el("div", "sit-body");
+    var left = el("div", "sit-text read"), prose = el("div", "prose");
+    left.appendChild(el("h1", null, x.part.title));
+    x.r.paras.forEach(function (p) { prose.appendChild(proseNode(p)); });
+    left.appendChild(prose);
+    var right = el("div", "sit-qs"), quiz = el("div", "quiz");
+    x.set.tasks.forEach(function (t) { quiz.appendChild(taskNode(t, x.r)); });
+    right.appendChild(quiz);
+    body.appendChild(left);
+    body.appendChild(right);
+    w.appendChild(body);
+
+    var foot = el("div", "sit-foot");
+    /* On a phone there is room for one of the two, and this turns it over. */
+    var turn = testBtn("Questions", "sit-turn", function () {
+      var qs = w.dataset.show === "text";
+      w.dataset.show = qs ? "qs" : "text";
+      turn.textContent = qs ? "Passage" : "Questions";
+    });
+    foot.appendChild(turn);
+    sets.forEach(function (s, i) {
+      var g = el("div", "sit-part" + (i === test.part ? " on" : ""));
+      var b = el("button", "sit-pick", "Passage " + (i + 1));
+      b.type = "button";
+      b.addEventListener("click", function () { test.part = i; drawDetail(); });
+      g.appendChild(b);
+      s.set.slots.forEach(function (q) {
+        var d = el("button", "sit-n", String(q.n));
+        d.type = "button";
+        d.dataset.for = q.n;
+        d.setAttribute("aria-label", "Question " + q.n);
+        if (marks) { if (marks[q.n] && marks[q.n].ok !== undefined) d.classList.add(marks[q.n].ok ? "right" : "wrong"); }
+        else if (s.r.sit.answers[q.n]) d.classList.add("done");
+        d.addEventListener("click", function () {
+          if (test.part !== i) { test.part = i; drawDetail(); }
+          goToQuestion(q.n);
+        });
+        g.appendChild(d);
+      });
+      foot.appendChild(g);
+    });
+    w.appendChild(foot);
+    /* One row on a phone, so the part being read is brought to the front of it. */
+    setTimeout(function () {
+      var on = foot.querySelector(".sit-part.on");
+      if (on) foot.scrollLeft = on.offsetLeft - turn.offsetWidth - 24;
+    }, 0);
+    return w;
+  }
+
+  function goToQuestion(n) {
+    var w = document.getElementById("sit");
+    if (w && w.dataset.show === "text") w.querySelector(".sit-turn").click();
+    var at = w && w.querySelector('.sit-qs [data-n~="' + n + '"]');
+    if (!at) return;
+    if (at.scrollIntoView) at.scrollIntoView({ block: "center" });
+    var f = at.matches("input,select") ? at : at.querySelector("button");
+    if (f && !f.disabled) f.focus({ preventScroll: true });
+  }
+
+  /* An answer put down during a test: into the sitting, and lit along the foot. */
+  function sitAnswer(run, n, v) {
+    if (run !== sit) return;
+    if (v) run.answers[n] = v; else delete run.answers[n];
+    keepSit();
+    var d = document.querySelector('.sit-n[data-for="' + n + '"]');
+    if (d) d.classList.toggle("done", !!v);
+  }
+
+  function sitView() {
+    runClock();
+    var p = testStore().papers[sit.paper], bar = el("div", "sit-bar");
+    bar.appendChild(testBtn("← Pause", "btn-quiet", function () {
+      sitTick();
+      test.open = false;
+      drawDetail();
+    }, "sit-leave"));
+    bar.appendChild(el("span", "sit-title", p.title));
+    var c = el("span", "sit-clock" + (sit.left < 300000 ? " low" : ""), clockSay(sit.left));
+    c.id = "sit-clock";
+    c.setAttribute("role", "timer");
+    bar.appendChild(c);
+    bar.appendChild(testBtn("Hand in", "btn-primary", askEndSit, "sit-end"));
+    return testShell(readPaper(p, sit), bar, null);
+  }
+
+  /* ---- afterwards ---------------------------------------------------------- */
+
+  function openReview(r) {
+    wholePaper(r.paper).then(function () {
+      test.review = r.id;
+      test.part = -1;
+      testRedraw();
+    }, function () {
+      toast("The questions of that test have been deleted or are not on this device: only its score is left.");
+    });
+  }
+
+  function reviewView() {
+    var run = testStore().runs.filter(function (r) { return r.id === test.review; })[0];
+    var p = run && testStore().papers[run.paper];
+    if (!p || !p.parts) { test.review = null; return testView(); }
+    var m = markPaper(p, run.answers || {}), by = {};
+    m.rows.forEach(function (x) { by[x.n] = x; });
+    var why = readKey(p.parts.map(function (x) { return x.why || ""; }).join("\n"));
+    var bar = el("div", "sit-bar");
+    bar.appendChild(testBtn("← Tests", "btn-quiet", function () { test.review = null; drawDetail(); }, "review-out"));
+    bar.appendChild(el("span", "sit-title", p.title));
+    if (test.part >= 0) {
+      bar.appendChild(testBtn("Score", "", function () { test.part = -1; drawDetail(); }));
+    }
+    if (test.part < 0) return scoreView(run, p, m, bar);
+
+    var sets = readPaper(p, { answers: run.answers || {} });
+    var w = testShell(sets, bar, by);
+    /* The questions as they were left, not to be changed, each saying what it
+       should have been and why. */
+    [].forEach.call(w.querySelectorAll(".sit-qs button, .sit-qs input, .sit-qs select"), function (b) { b.disabled = true; });
+    [].forEach.call(w.querySelectorAll(".sit-qs [data-n]"), function (node) {
+      var many = node.dataset.n.indexOf(" ") > -1;
+      var after = el("span", "ans" + (many || node.closest(".gap") ? "" : " line"));
+      node.dataset.n.split(" ").forEach(function (n) {
+        var x = by[n];
+        if (!x) return;
+        after.appendChild(el("span", x.ok === undefined ? "" : x.ok ? "right" : "wrong",
+          x.ok === undefined ? "No key" : many ? n + ": " + x.want + (x.ok ? " ✓" : " ✗")
+            : x.ok ? "✓" : "✗ " + x.want));
+      });
+      node.parentNode.insertBefore(after, node.nextSibling);
+    });
+    var told = sets[test.part].set.slots.filter(function (s) { return why[s.n]; });
+    if (told.length) {
+      var box = el("section", "task why");
+      box.appendChild(el("h3", "qhead", "Why"));
+      told.forEach(function (s) {
+        var q = el("p", "qline");
+        q.appendChild(el("b", null, s.n + ". " + (by[s.n].want || "") + " "));
+        q.appendChild(document.createTextNode(why[s.n]));
+        box.appendChild(q);
+      });
+      w.querySelector(".sit-qs .quiz").appendChild(box);
+    }
+    /* Afterwards the words can be looked up. During the test they cannot. */
+    var body = w.querySelector(".sit-body");
+    body.addEventListener("mouseup", onSelectToLookUp);
+    body.addEventListener("touchend", onSelectToLookUp);
+    return w;
+  }
+
+  function scoreView(run, p, m, bar) {
+    var w = el("div", "tests score");
+    w.id = "test-score";
+    w.appendChild(bar);
+    var top = el("div", "score-top");
+    top.appendChild(el("span", "score-band " + bandClass(m.band), bandSay(m.band)));
+    var t = el("div");
+    t.appendChild(el("b", null, m.raw + " of " + m.total + " right"));
+    t.appendChild(el("p", "test-dim", (m.total ? "About this band"
+      + (m.total < 36 ? ", going by a paper shorter than the real one" : "") + ". " : "There is no answer key, so nothing could be marked. ")
+      + "Time: " + clockSay(run.used) + " of " + clockSay((p.minutes || 60) * 60000) + "."
+      + (p.from === "ai" ? " The AI wrote the key too, so check a mark that looks wrong against the passage." : "")));
+    var none = m.rows.length - m.total;
+    if (none && m.total) t.appendChild(el("p", "test-dim", plural(none, "question has", "questions have") + " no key and is not counted."));
+    top.appendChild(t);
+    w.appendChild(top);
+
+    function tally(head, of) {
+      var by = {}, order = [];
+      m.rows.forEach(function (x) {
+        if (x.ok === undefined) return;
+        var k = of(x);
+        if (!by[k]) { by[k] = [0, 0]; order.push(k); }
+        by[k][1]++;
+        if (x.ok) by[k][0]++;
+      });
+      var tab = el("table", "qtable"), hr = el("tr");
+      hr.appendChild(el("th", null, head));
+      hr.appendChild(el("th", null, "Right"));
+      tab.appendChild(hr);
+      order.forEach(function (k) {
+        var tr = el("tr");
+        tr.appendChild(el("td", null, k));
+        tr.appendChild(el("td", null, by[k][0] + " of " + by[k][1]));
+        tab.appendChild(tr);
+      });
+      w.appendChild(tab);
+    }
+    if (m.total) {
+      tally("Passage", function (x) { return (x.part + 1) + ". " + p.parts[x.part].title; });
+      tally("Kind of question", function (x) { return KIND_SAY[x.kind] || x.kind; });
+    }
+    var row = el("div", "test-row");
+    row.appendChild(testBtn("Go through the answers", "btn-primary", function () { test.part = 0; drawDetail(); }, "score-review"));
+    w.appendChild(row);
+    return w;
+  }
+
+  /* ---- a paper of the reader's own ------------------------------------------ */
+
+  function openTestForm(p) {
+    var parts = (p ? p.parts : []).map(function (x) { return { title: x.title, text: x.text, quiz: x.quiz, why: x.why || "" }; });
+    while (parts.length < (p ? 1 : 3)) parts.push({ title: "", text: "", quiz: "", why: "" });
+    test.form = { id: p && p.id, from: p ? p.from : "mine", title: p ? p.title : "", minutes: p ? p.minutes : 60, parts: parts,
+                  key: p ? p.parts.map(function (x) { return x.key || ""; }).filter(Boolean).join("\n") : "" };
+    drawDetail();
+  }
+
+  /* What the form holds, as a paper: the empty parts left out, and the key on
+     the first, since it is one key for the whole of it. */
+  function formPaper() {
+    var f = test.form;
+    var parts = f.parts.filter(function (x) { return x.text.trim() || x.quiz.trim(); }).map(function (x, i) {
+      return { title: x.title.trim() || "Passage " + (i + 1), text: x.text.trim(), quiz: x.quiz.trim(), why: x.why, key: "" };
+    });
+    if (parts.length) parts[0].key = f.key.trim();
+    return { id: f.id || testId(), skill: "reading", from: f.from, title: f.title.trim(), minutes: Number(f.minutes) || 60,
+             at: Date.now(), parts: parts };
+  }
+
+  function formSays() {
+    var p = formPaper(), key = paperKey(p), slots = [], many = [];
+    readPaper(p).forEach(function (x) { slots = slots.concat(x.set.slots); });
+    slots.forEach(function (s) { if (!key[s.n] && !s.ans) many.push(s.n); });
+    if (!slots.length) return "No questions found yet.";
+    return plural(slots.length, "question", "questions") + " found, numbered " + slots[0].n + " to " + slots[slots.length - 1].n + ". "
+      + (!many.length ? "Every one has an answer in the key."
+        : many.length === slots.length ? "No answers in the key yet." : "No answer yet for " + many.join(", ") + ".");
+  }
+
+  function testForm() {
+    var f = test.form, w = el("div", "tests test-form"), say = el("p", "test-dim"), wait = 0;
+    w.id = "test-form";
+    function look() { clearTimeout(wait); wait = setTimeout(function () { say.textContent = formSays(); }, 250); }
+    function field(host, label, node, get, set, id) {
+      var l = el("label", "field");
+      l.appendChild(el("span", null, label));
+      node.id = id;
+      node.value = get;
+      node.addEventListener("input", function () { set(node.value); look(); });
+      l.appendChild(node);
+      host.appendChild(l);
+      return node;
+    }
+    function area(rows, hint) {
+      var a = el("textarea");
+      a.rows = rows;
+      a.spellcheck = false;
+      a.placeholder = hint;
+      return a;
+    }
+    w.appendChild(el("h2", null, f.id ? "Edit the test" : "Put in my own test"));
+    w.appendChild(el("p", "test-dim", "Kept in this browser" + (canWriteSheet() ? " and in the Tests tab of your sheet" : "")
+      + ". It is never put on the public site."));
+    var top = el("div", "test-row");
+    field(top, "Name", el("input"), f.title, function (v) { f.title = v; }, "tf-title");
+    var min = el("input");
+    min.type = "number";
+    min.min = 1;
+    field(top, "Minutes", min, f.minutes, function (v) { f.minutes = v; }, "tf-min");
+    w.appendChild(top);
+
+    f.parts.forEach(function (x, i) {
+      var sec = el("fieldset", "test-part");
+      sec.appendChild(el("legend", null, "Passage " + (i + 1)));
+      if (READINGS.length) {
+        var pick = el("select");
+        pick.setAttribute("aria-label", "Take passage " + (i + 1) + " from the notebook");
+        pick.appendChild(el("option", null, "Take one from Passages…")).value = "";
+        READINGS.forEach(function (r) { pick.appendChild(el("option", null, r.title)).value = r.id; });
+        pick.addEventListener("change", function () {
+          var r = byId[pick.value];
+          if (!r) return;
+          x.title = r.title;
+          x.text = r.paras.map(function (q) { return (q.mark ? q.mark + ". " : "") + q.text; }).join("\n");
+          if (r.quiz) x.quiz = r.quiz;
+          drawDetail();
+        });
+        sec.appendChild(pick);
+      }
+      field(sec, "Title", el("input"), x.title, function (v) { x.title = v; }, "tf-t" + i);
+      field(sec, "The passage", area(7, "Paste it here, a line to a paragraph. Letters A, B, C at the start of paragraphs are read as their labels."),
+        x.text, function (v) { x.text = v; }, "tf-p" + i);
+      var q = field(sec, "The questions", area(7, "Paste them here with their instructions, then press Read the questions."),
+        x.quiz, function (v) { x.quiz = v; }, "tf-q" + i);
+      /* The page's own setting-out, while the clipboard still has it. */
+      q.addEventListener("paste", function (ev) {
+        var page = "";
+        try { page = ev.clipboardData ? fromHtml(ev.clipboardData.getData("text/html")) : ""; } catch (err) { page = ""; }
+        setTimeout(function () { read(page); }, 0);
+      });
+      var seen = el("details", "test-seen"), shown = el("div");
+      seen.appendChild(el("summary", null, "See them as they will look"));
+      seen.appendChild(shown);
+      function preview() {
+        shown.textContent = "";
+        if (seen.open) shown.appendChild(quizBody({ paras: testParas(x.text), sit: { answers: {} } }, x.quiz));
+      }
+      seen.addEventListener("toggle", preview);
+      /* The reading the Questions place does of a paste, on this box. */
+      function read(page) {
+        var raw = q.value;
+        if (/^\s*\?\s*[A-Za-z]/m.test(raw)) {
+          var mend = mendMarks(raw);
+          if (mend) raw = mend.text;
+        } else {
+          var said = tidyQuiz(page || raw);
+          if (parseQuiz(said, []).slots.length) raw = said;
+        }
+        x.quiz = q.value = raw;
+        look();
+        preview();
+      }
+      sec.appendChild(testBtn("Read the questions", "", function () { read(""); }, "tf-read" + i));
+      sec.appendChild(seen);
       w.appendChild(sec);
     });
+
+    field(w, "The answer key, one to a line", area(8, "1 TRUE\n2 NOT GIVEN\n3 taxi / cab\n21-22 B, D"),
+      f.key, function (v) { f.key = v; }, "tf-key");
+    say.id = "tf-say";
+    say.textContent = formSays();
+    w.appendChild(say);
+    var acts = el("div", "test-row");
+    acts.appendChild(testBtn("Save the test", "btn-primary", saveTestForm, "tf-save"));
+    acts.appendChild(testBtn("Cancel", "btn-quiet", function () {
+      if (!window.confirm("Leave without saving this test?")) return;
+      test.form = null;
+      drawDetail();
+    }, "tf-cancel"));
+    w.appendChild(acts);
     return w;
   }
 
-  function sessionView() {
-    var w = el("div", "practice prac-session");
-    w.id = "practice";
-    var bar = el("div", "prac-bar");
-    var back = el("button", "btn btn-quiet", "← Lessons");
-    back.type = "button";
-    back.id = "prac-back";
-    back.addEventListener("click", function () { prac = null; keepSession(); drawDetail(); });
-    bar.appendChild(back);
-    bar.appendChild(el("span", "prac-name", prac.title + (prac.level ? " · " + prac.level : "")));
-    if (prac.items.length && prac.state !== "end") {
-      bar.appendChild(el("span", "prac-count", (prac.i + 1) + " / " + prac.items.length));
+  function saveTestForm() {
+    var p = formPaper();
+    if (!p.title) { toast("Give the test a name."); return; }
+    p.count = paperCount(p);
+    if (!p.count) { toast("There are no questions to answer yet."); return; }
+    if (sitting() && sit.paper === p.id) { toast("That test is under way. Hand it in before changing it."); return; }
+    var st = testStore(), was = st.papers[p.id];
+    st.papers[p.id] = p;
+    if (!testSave()) {
+      if (was) st.papers[p.id] = was; else delete st.papers[p.id];
+      toast("Not saved: this browser is out of room. Delete a test that is only here and try again.");
+      return;
     }
-    w.appendChild(bar);
-    if (prac.items.length && prac.state !== "end") {
-      var dots = el("div", "prac-dots");
-      prac.items.forEach(function (_, i) {
-        var r = prac.results[i], d = el("span", "pd");
-        if (r && r.grade) d.classList.add(scoreClass(r.grade.score));
-        if (i === prac.i) d.classList.add("now");
-        dots.appendChild(d);
-      });
-      w.appendChild(dots);
-    }
-
-    if (prac.state === "load") {
-      w.appendChild(el("p", "prac-wait", "Writing the sentences for this lesson…"));
-      return w;
-    }
-    if (prac.state === "fail") {
-      w.appendChild(el("p", "prac-err", prac.msg));
-      var again = el("button", "btn", "Try again");
-      again.type = "button";
-      again.addEventListener("click", function () { startLesson(prac.id); });
-      w.appendChild(again);
-      return w;
-    }
-    if (prac.state === "end") return endView(w);
-
-    var it = prac.items[prac.i];
-    var res = prac.results[prac.i];
-    var card = el("div", "prac-card");
-    card.appendChild(el("span", "prac-dir", dirLabel(it.dir)));
-    var src = el("p", "prac-src", it.src);
-    src.id = "prac-src";
-    src.lang = it.dir === "en2vi" ? "en" : "vi";
-    card.appendChild(src);
-    if (it.uses && it.uses.length && it.dir === "vi2en") {
-      var hint = el("details", "prac-hint");
-      hint.appendChild(el("summary", null, "Hint: words to use"));
-      hint.appendChild(el("p", null, it.uses.join(" · ")));
-      card.appendChild(hint);
-    }
-    var ta = el("textarea", "prac-in");
-    ta.id = "prac-in";
-    ta.rows = 2;
-    ta.placeholder = it.dir === "en2vi" ? "Dịch sang tiếng Việt…" : "Translate into English…";
-    ta.lang = it.dir === "en2vi" ? "vi" : "en";
-    ta.value = res ? res.answer : "";
-    ta.disabled = prac.state !== "ask";
-    ta.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); if (ta.value.trim()) checkAnswer(ta.value.trim()); }
-    });
-    card.appendChild(ta);
-
-    var row = el("div", "prac-row");
-    if (prac.state === "ask") {
-      var chk = el("button", "btn btn-primary", "Check");
-      chk.type = "button";
-      chk.id = "prac-check";
-      chk.addEventListener("click", function () { if (ta.value.trim()) checkAnswer(ta.value.trim()); });
-      row.appendChild(chk);
-      var skip = el("button", "btn btn-quiet", "I don't know");
-      skip.type = "button";
-      skip.id = "prac-skip";
-      skip.addEventListener("click", function () { checkAnswer(""); });
-      row.appendChild(skip);
-      row.appendChild(el("span", "prac-keys", "Enter checks · Shift+Enter a new line"));
-    } else if (prac.state === "mark") {
-      row.appendChild(el("span", "prac-wait", "Marking…"));
-    }
-    card.appendChild(row);
-    if (prac.msg) card.appendChild(el("p", "prac-err", prac.msg));
-    w.appendChild(card);
-
-    if (prac.state === "shown" && res && res.grade) w.appendChild(markView(it, res));
-    if (prac.state === "ask") setTimeout(function () { var t = document.getElementById("prac-in"); if (t) t.focus(); }, 0);
-    return w;
-  }
-
-  function markView(it, res) {
-    var g = res.grade;
-    var box = el("div", "prac-mark " + scoreClass(g.score));
-    box.id = "prac-mark";
-    var top = el("div", "pm-top");
-    top.appendChild(el("span", "pm-score", g.score + "/10"));
-    top.appendChild(el("span", "pm-verdict", g.verdict || ""));
-    box.appendChild(top);
-    function line(label, text, cls) {
-      if (!text) return;
-      var p = el("p", "pm-line " + (cls || ""));
-      p.appendChild(el("span", "pm-label", label));
-      p.appendChild(el("span", "pm-text", text));
-      box.appendChild(p);
-    }
-    if (res.answer && g.fixed && norm(g.fixed) !== norm(res.answer)) line("Put right", g.fixed, "fixed");
-    line("Model answer", it.ref, "ref");
-    if (g.better && g.better.length) line("Also natural", g.better.join("  ·  "), "better");
-    if (g.notes && g.notes.length) {
-      var ul = el("ul", "pm-notes");
-      g.notes.forEach(function (n) { ul.appendChild(el("li", null, n)); });
-      box.appendChild(ul);
-    }
-    var next = el("button", "btn btn-primary", prac.i < prac.items.length - 1 ? "Next sentence →" : "See how it went");
-    next.type = "button";
-    next.id = "prac-next";
-    next.addEventListener("click", nextItem);
-    var row = el("div", "prac-row");
-    row.appendChild(next);
-    row.appendChild(el("span", "prac-keys", "Enter"));
-    box.appendChild(row);
-    return box;
-  }
-
-  function endView(w) {
-    var sum = el("div", "prac-end");
-    sum.id = "prac-end";
-    sum.appendChild(el("p", "pe-pct " + scoreClass(prac.pct / 10), prac.pct + "%"));
-    var got = prac.results.filter(function (r) { return r && r.grade && r.grade.score >= 8; }).length;
-    sum.appendChild(el("p", "pe-say", got + " of " + prac.items.length + " right or nearly"
-      + (prac.id === "review" ? "" : " · best on this lesson " + ((pracStore().lessons[prac.id] || {}).best || prac.pct) + "%")));
-    var ol = el("ol", "pe-list");
-    prac.items.forEach(function (it, i) {
-      var r = prac.results[i], li = el("li");
-      var n = r && r.grade ? r.grade.score : 0;
-      li.appendChild(el("span", "pe-n " + scoreClass(n), n + "/10"));
-      var t = el("span", "pe-t");
-      t.appendChild(el("span", "pe-src", it.src));
-      t.appendChild(el("span", "pe-ref", it.ref));
-      li.appendChild(t);
-      ol.appendChild(li);
-    });
-    sum.appendChild(ol);
-    var row = el("div", "prac-row");
-    if (prac.id !== "review") {
-      var again = el("button", "btn btn-primary", "New sentences, same lesson");
-      again.type = "button";
-      again.id = "prac-again";
-      var id = prac.id;
-      again.addEventListener("click", function () { startLesson(id); });
-      row.appendChild(again);
-    }
-    var home = el("button", "btn", "Back to the lessons");
-    home.type = "button";
-    home.id = "prac-home";
-    home.addEventListener("click", function () { prac = null; keepSession(); drawDetail(); });
-    row.appendChild(home);
-    sum.appendChild(row);
-    w.appendChild(sum);
-    return w;
+    test.form = null;
+    drawDetail();
+    if (!canWriteSheet()) { toast("Saved in this browser", true); return; }
+    sendPaper(p).then(function () { toast("Saved, here and in the sheet", true); testRedraw(); },
+      function (err) { toast("Saved in this browser, not in the sheet: " + testWhy(err)); });
   }
 
   function canTranslate() {
@@ -8039,6 +8686,7 @@
       if (stem.textContent.trim()) wrap.appendChild(stem);
     }
     var box = el("div", "opts stack");
+    box.dataset.n = row.slots.map(function (x) { return x.n; }).join(" ");
     if (!tally) { tally = el("p", "many-count"); wrap.appendChild(tally); }
 
     /* What is in each box, held here as well as written down. The preview in
@@ -8120,6 +8768,7 @@
 
   function picker(s, opts, r) {
     var row = el("div", "opts");
+    row.dataset.n = s.n;
     opts.forEach(function (o) {
       var b = el("button", "opt");
       b.type = "button";
@@ -8150,6 +8799,7 @@
      than under one. */
   function pickOne(s, opts, r) {
     var sel = el("select", "gap-pick");
+    sel.dataset.n = s.n;
     /* Nothing chosen, and nothing chosen is not a dash: an option with no
        value of its own answers with whatever is written in it, and a reader
        who has not answered would have answered "–". */
@@ -8172,6 +8822,7 @@
     i.autocomplete = "off";
     i.spellcheck = false;
     i.setAttribute("aria-label", "Answer for question " + s.n);
+    i.dataset.n = s.n;
     i.value = answerOf(r, s.n) || "";
     i.addEventListener("input", function () { keepAnswer(r, s.n, i.value); });
     return i;
@@ -8194,6 +8845,7 @@
   }
 
   function answerOf(r, n) {
+    if (r && r.sit) return r.sit.answers[n] || "";      // a test keeps its own
     var all = readAnswers();
     var mine = all[quizKey(r)];
     /* Kept under the passage's place in the list until now, which is not the
@@ -8214,6 +8866,7 @@
   }
 
   function keepAnswer(r, n, v) {
+    if (r && r.sit) { sitAnswer(r.sit, n, v); return; }
     var key = quizKey(r);
     if (!key) return;
     var all = readAnswers();
