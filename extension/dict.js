@@ -127,7 +127,11 @@ var EngrowDict = (function () {
     if (Array.isArray(d[1])) {
       for (var p = 0; p < d[1].length && alts.length < 4; p++) {
         var g = d[1][p];
-        if (g && g[0] && Array.isArray(g[1])) alts.push({ pos: String(g[0]), terms: g[1].slice(0, 6).map(String) });
+        /* A short list is a word's meanings ("happy": hạnh phúc, sung sướng).
+           A long one is everything any phrase with the word was ever turned
+           into, in no order — "run" opens with đâm xuyên qua — and is left out. */
+        if (!g || !g[0] || !Array.isArray(g[1]) || g[1].length > 8) continue;
+        alts.push({ pos: String(g[0]), terms: g[1].slice(0, 5).map(String) });
       }
     }
     return { text: text.trim(), from: typeof d[2] === 'string' ? d[2] : '', alts: alts };

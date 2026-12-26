@@ -45,8 +45,8 @@ function notebook() {
   });
 }
 
-function google(text, to, withDict) {
-  return fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + to
+function google(text, to, withDict, from) {
+  return fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + (from || 'auto') + '&tl=' + to
     + '&dt=t' + (withDict ? '&dt=bd' : '') + '&q=' + encodeURIComponent(text))
     .then(function (r) {
       if (!r.ok) throw new Error('Google Translate answered ' + r.status);
@@ -68,13 +68,15 @@ function myMemory(text, from, to) {
 
 /* English to Vietnamese, unless what was selected is Vietnamese: then the
    other way. Google says which it was; asked "to Vietnamese" about Vietnamese
-   it hands the text back, so it is asked again for English. */
-function translate(text) {
+   it hands the text back, so it is asked again for English. The popup can say
+   which way instead (dir: en2vi or vi2en), and then that is what is asked. */
+function translate(text, dir) {
   var short = text.trim().split(/\s+/).length <= 3;
   var parts = D.pieces(text);
-  var to = D.looksVietnamese(text) ? 'en' : 'vi';
+  var fixed = dir === 'en2vi' ? 'en' : dir === 'vi2en' ? 'vi' : '';
+  var to = fixed ? (fixed === 'en' ? 'vi' : 'en') : D.looksVietnamese(text) ? 'en' : 'vi';
   function all(lang) {
-    return Promise.all(parts.map(function (p) { return google(p, lang, short); }))
+    return Promise.all(parts.map(function (p) { return google(p, lang, short, fixed); }))
       .then(function (got) {
         return {
           text: got.map(function (g) { return g.text; }).join(' '),
@@ -84,7 +86,7 @@ function translate(text) {
       });
   }
   return all(to)
-    .then(function (r) { return r.from === 'vi' && to === 'vi' ? all('en') : r; })
+    .then(function (r) { return !fixed && r.from === 'vi' && to === 'vi' ? all('en') : r; })
     .catch(function (err) {
       var from = to === 'en' ? 'vi' : 'en';
       return myMemory(text, from, to).then(function (r) {
@@ -94,13 +96,13 @@ function translate(text) {
 }
 
 /** What to show for a selection: the notebook's entry, or a translation. */
-function answer(text) {
+function answer(text, dir) {
   text = String(text || '').trim().slice(0, 5000);
   if (!text) return Promise.resolve({ ok: false, error: 'Chưa chọn chữ nào' });
   return notebook().catch(function () { return null; }).then(function (nb) {
-    var said = D.lookup(nb, text);
+    var said = dir === 'vi2en' ? { entry: null, found: [] } : D.lookup(nb, text);
     if (said.entry) return { ok: true, text: text, entry: said.entry };
-    return translate(text).then(function (mt) {
+    return translate(text, dir).then(function (mt) {
       return { ok: true, text: text, mt: mt, found: said.found };
     }, function (err) {
       return { ok: false, text: text, found: said.found, error: 'Không dịch được: ' + err.message };
@@ -110,7 +112,7 @@ function answer(text) {
 
 chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
   if (!msg) return false;
-  if (msg.type === 'translate') { answer(msg.text).then(reply); return true; }
+  if (msg.type === 'translate') { answer(msg.text, msg.dir).then(reply); return true; }
   if (msg.type === 'status') {
     notebook().then(function () { reply({ ok: true, meta: meta }); },
                     function (err) { reply({ ok: false, error: err.message, meta: meta }); });

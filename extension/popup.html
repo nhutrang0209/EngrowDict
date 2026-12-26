@@ -9,26 +9,52 @@
   <header>
     <img src="icons/icon-32.png" alt="" width="22" height="22">
     <h1>EngrowDict</h1>
-    <span class="tag">Anh ⇄ Việt</span>
+    <button id="gear" class="icon" title="Cài đặt" aria-label="Cài đặt" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
   </header>
 
-  <textarea id="text" rows="3" placeholder="Gõ hoặc dán chữ cần dịch… (Ctrl+Enter)" autofocus></textarea>
-  <div class="row">
-    <button id="go" class="primary">Dịch</button>
-    <span class="hint">Tiếng Việt thì dịch sang tiếng Anh</span>
-  </div>
-  <div id="out"></div>
+  <main id="main">
+    <div class="langs" role="group" aria-label="Chiều dịch">
+      <span id="from" class="lang">Tiếng Anh</span>
+      <button id="swap" class="swap" title="Đổi chiều dịch" aria-label="Đổi chiều dịch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
+      </button>
+      <span id="to" class="lang">Tiếng Việt</span>
+    </div>
 
-  <section class="settings">
+    <div class="input">
+      <textarea id="text" rows="3" placeholder="Nhập hoặc dán chữ cần dịch" autofocus spellcheck="false"></textarea>
+      <div class="bar">
+        <button id="clear" class="icon small" title="Xoá" aria-label="Xoá" hidden>×</button>
+        <span id="count" class="count"></span>
+        <span class="kbd">Ctrl+Enter</span>
+        <button id="go" class="go">Dịch</button>
+      </div>
+    </div>
+
+    <div id="out" class="out" hidden></div>
+  </main>
+
+  <section id="settings" class="settings" hidden>
     <div class="label">Khi bôi đen chữ trên trang</div>
-    <label><input type="radio" name="mode" value="button"> Hiện nút <b class="e">E</b> để bấm dịch</label>
-    <label><input type="radio" name="mode" value="instant"> Dịch ngay, không cần bấm</label>
-    <label><input type="radio" name="mode" value="off"> Không làm gì (chỉ dùng chuột phải)</label>
+    <div class="choices" role="radiogroup">
+      <label class="choice"><input type="radio" name="mode" value="button">
+        <span><b>Hiện nút E</b><small>Bấm nút nhỏ cạnh chữ để dịch</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="instant">
+        <span><b>Dịch ngay</b><small>Hiện bản dịch luôn khi bôi đen</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="off">
+        <span><b>Tắt</b><small>Chỉ dịch bằng chuột phải hoặc Alt+Shift+E</small></span></label>
+    </div>
+    <div class="label">Sổ từ</div>
+    <div class="nb">
+      <span id="status">Đang tải sổ…</span>
+      <button id="refresh" class="link">Tải lại</button>
+    </div>
   </section>
 
   <footer>
-    <span id="status">Đang tải sổ…</span>
-    <button id="refresh" title="Tải lại sổ từ EngrowDict">↻</button>
+    <span id="foot">Từ có trong sổ hiện nghĩa từ EngrowDict, còn lại dịch bằng Google Dịch.</span>
     <a id="site" target="_blank" rel="noopener">Mở EngrowDict ↗</a>
   </footer>
   <script src="dict.js"></script>

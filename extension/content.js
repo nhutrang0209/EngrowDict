@@ -16,7 +16,7 @@
     });
   } catch (err) { /* outside the extension (tests): the default stands */ }
 
-  var host = null, root, dot, card, picked = null, asked = 0;
+  var host = null, root, dot, card, body, picked = null, asked = 0;
 
   function build() {
     if (host) return;
@@ -25,21 +25,39 @@
     root = host.attachShadow({ mode: 'closed' });
     var style = document.createElement('style');
     style.textContent = UI.CSS + '\n' + [
-      '.dot{all:unset;position:absolute;width:26px;height:26px;border-radius:7px;cursor:pointer;',
-      '  background:#0d6b50;color:#eef0eb;font:700 15px/26px Georgia,serif;text-align:center;',
-      '  box-shadow:0 1px 4px rgba(0,0,0,.25)}',
-      '.dot:hover{background:#0a5841}',
-      '.card{position:absolute;width:max-content;min-width:220px;max-width:min(380px,calc(100vw - 16px));',
-      '  max-height:60vh;overflow:auto;background:#fdfdfb;border:1px solid #d6ddd9;border-radius:10px;',
-      '  padding:12px 14px;box-shadow:0 6px 24px rgba(20,40,32,.18)}',
-      '[hidden]{display:none!important}'
+      /* The button beside a selection: the site's own mark, small, on a white
+         chip that lifts on hover, the way a translate button usually sits. */
+      '.dot { all:unset; position:absolute; box-sizing:border-box; width:30px; height:30px; padding:4px;',
+      '  border-radius:10px; cursor:pointer; background:var(--raised); border:1px solid var(--rule);',
+      '  box-shadow:0 2px 8px rgba(16,22,19,.14); transition:transform .12s, box-shadow .12s;',
+      '  animation:pop .14s ease-out; }',
+      '.dot:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(16,22,19,.2); }',
+      '.dot span { display:block; width:100%; height:100%; border-radius:6px; background:#0d6b4f;',
+      '  color:#f2fbf6; font:700 14px/20px Georgia,"Source Serif 4",serif; text-align:center; }',
+      /* The card itself: .lookup on the page. */
+      '.card { position:absolute; box-sizing:border-box; width:min(340px,calc(100vw - 24px));',
+      '  background:var(--raised); border:1px solid var(--rule); border-radius:var(--r-m);',
+      '  box-shadow:var(--lift-3); padding:13px 15px 14px; }',
+      '.card .body { max-height:min(70vh,560px); overflow:auto; scrollbar-width:thin; }',
+      '.x { all:unset; position:absolute; top:9px; right:9px; width:22px; height:22px; border-radius:6px;',
+      '  cursor:pointer; color:var(--faint); font:15px/22px var(--sans); text-align:center; z-index:1; }',
+      '.x:hover { color:var(--ink); background:var(--sunk); }',
+      '@keyframes pop { from { opacity:0; transform:translateY(3px) scale(.98); } }',
+      '[hidden] { display:none !important; }'
     ].join('\n');
     root.appendChild(style);
-    dot = UI.h('button', 'dot', 'E');
-    dot.title = 'Dịch với EngrowDict';
+    dot = UI.h('button', 'dot');
+    dot.appendChild(UI.h('span', '', 'E'));
+    dot.title = 'Dịch với EngrowDict (Alt+Shift+E)';
     dot.hidden = true;
     card = UI.h('div', 'card');
     card.hidden = true;
+    var x = UI.h('button', 'x', '×');
+    x.title = 'Đóng (Esc)';
+    x.addEventListener('click', function (ev) { ev.stopPropagation(); hide(); });
+    body = UI.h('div', 'body');
+    card.appendChild(x);
+    card.appendChild(body);
     root.appendChild(dot);
     root.appendChild(card);
     dot.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
@@ -109,7 +127,7 @@
     attach();
     dot.hidden = true;
     card.hidden = false;
-    card.replaceChildren(UI.render(null));
+    body.replaceChildren(UI.render(null, { text: text }));
     fit(rect);
     var mine = ++asked;
     chrome.runtime.sendMessage({ type: 'translate', text: text }, function (res) {
@@ -117,7 +135,7 @@
       if (chrome.runtime.lastError || !res) {
         res = { ok: false, text: text, error: 'EngrowDict vừa được cập nhật: tải lại trang này để dùng tiếp.' };
       }
-      card.replaceChildren(UI.render(res));
+      body.replaceChildren(UI.render(res));
       fit(rect);
     });
   }
