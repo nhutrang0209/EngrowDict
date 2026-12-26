@@ -103,13 +103,27 @@
   }
   function shown(res) {
     $('status').textContent = res && res.ok
-      ? res.meta.count.toLocaleString('vi-VN') + ' từ · cập nhật ' + when(res.meta.at)
+      ? 'Sổ: ' + res.meta.count.toLocaleString('vi-VN') + ' từ · cập nhật ' + when(res.meta.at)
       : 'Chưa tải được sổ' + (res && res.error ? ' (' + res.error + ')' : '') + '. Vẫn dịch được.';
   }
   chrome.runtime.sendMessage({ type: 'status' }, shown);
+  /* ↻ beside the gear: fetch the notebook again now, not tomorrow. It turns
+     while it works and goes green for a moment when it is done. */
   $('refresh').addEventListener('click', function () {
-    $('status').textContent = 'Đang tải lại…';
-    chrome.runtime.sendMessage({ type: 'refresh' }, shown);
+    var b = $('refresh');
+    if (b.classList.contains('spin')) return;
+    b.classList.add('spin');
+    b.classList.remove('done');
+    $('status').textContent = 'Đang tải lại sổ…';
+    chrome.runtime.sendMessage({ type: 'refresh' }, function (res) {
+      b.classList.remove('spin');
+      shown(res);
+      if (res && res.ok) {
+        b.classList.add('done');
+        setTimeout(function () { b.classList.remove('done'); }, 1500);
+        if (text.value.trim()) go();
+      }
+    });
   });
 
   /* Opened with something selected on the page: start with that. */

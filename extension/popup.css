@@ -20,6 +20,9 @@ h1 { font: 700 18px/1 var(--serif); letter-spacing: -.01em; margin: 0; flex: 1; 
 }
 .icon svg { width: 16px; height: 16px; }
 .icon:hover, .icon[aria-expanded="true"] { color: var(--ink); background: var(--sunk); }
+#refresh.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#refresh.done { color: var(--accent); }
 .icon.small { width: 24px; height: 24px; font-size: 17px; line-height: 1; }
 
 /* Which way: two languages and the swap between them. */
