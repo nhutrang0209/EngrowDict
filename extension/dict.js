@@ -153,10 +153,74 @@ var EngrowDict = (function () {
     return out;
   }
 
+  /**
+   * The lookup box, ranked the way the web page ranks it: the word itself,
+   * then headwords starting with it, then a word inside a phrase starting with
+   * it, then anywhere in the headword, and last the Vietnamese meanings — so
+   * "hạnh phúc" finds "happy". A form like "carried" reaches "carry" when
+   * nothing else does.
+   */
+  function search(dict, q, limit) {
+    limit = limit || 30;
+    if (!dict) return [];
+    var k = norm(String(q || '').trim()).replace(/\s+/g, ' ');
+    if (!k) return [];
+    if (!dict.keys) {
+      dict.keys = dict.rows.map(function (r) { return norm(r[0]); });
+      dict.vis = dict.rows.map(function (r) { return norm(r[4].join(' | ')); });
+      dict.means = dict.rows.map(function (r) {
+        return norm(r[4].join(';')).split(/\s*[;\/]\s*/);
+      });
+    }
+    var vi = looksVietnamese(q);
+    var buckets = [[], [], [], [], [], [], [], []];
+    for (var i = 0; i < dict.rows.length; i++) {
+      var w = dict.keys[i], s = -1;
+      if (!vi) {
+        if (w === k) s = 0;
+        else if (w.lastIndexOf(k, 0) === 0) s = 2;
+        else if (w.indexOf(' ' + k) > -1) s = 3;
+        else if (k.length > 1 && w.indexOf(k) > -1) s = 4;
+      }
+      /* By meaning: one that is exactly what was typed, then one that starts
+         with it, then anywhere — "hạnh phúc" before "niềm hạnh phúc". */
+      if (s < 0 && k.length > 1 && dict.vis[i].indexOf(k) > -1) {
+        var ms = dict.means[i], best = 7;
+        for (var m = 0; m < ms.length; m++) {
+          var bare = ms[m].replace(/\([^)]*\)/g, ' ').replace(/[.\s]+/g, ' ').trim();
+          if (bare === k) { best = 5; break; }
+          if (bare.lastIndexOf(k, 0) === 0 || bare.split(/\s*,\s*/).indexOf(k) > -1) best = Math.min(best, 6);
+        }
+        s = vi ? best - 3 : best;
+      }
+      if (s > -1) buckets[s].push(i);
+    }
+    if (!vi && !buckets[0].length) {
+      var at = one(dict, k);
+      if (at > -1 && dict.keys[at] !== k) buckets[1].push(at);
+    }
+    /* Among words found by their meaning, the one with fewest meanings is the
+       one that most means it: "felicity" before "bed". */
+    var few = function (a, b) { return dict.means[a].length - dict.means[b].length; };
+    for (var t = vi ? 2 : 5; t < buckets.length; t++) buckets[t].sort(few);
+    var out = [], seen = {};
+    for (var b = 0; b < buckets.length && out.length < limit; b++) {
+      for (var j = 0; j < buckets[b].length && out.length < limit; j++) {
+        var n = buckets[b][j];
+        if (seen[n]) continue;
+        seen[n] = true;
+        var e = entryOf(dict.rows[n]);
+        e.exact = b < 2;
+        out.push(e);
+      }
+    }
+    return out;
+  }
+
   return {
     DATA_URL: DATA_URL, SITE_URL: SITE_URL,
     norm: norm, looksVietnamese: looksVietnamese, slim: slim, index: index,
-    lemmas: lemmas, lookup: lookup, readGoogle: readGoogle, pieces: pieces
+    lemmas: lemmas, lookup: lookup, search: search, readGoogle: readGoogle, pieces: pieces
   };
 })();
 

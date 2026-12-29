@@ -81,6 +81,128 @@
     text.focus();
   });
 
+  /* ---- the lookup box, on top: the notebook as the web page searches it.
+     The word typed exactly (or a form of it) opens as a card straight away,
+     with the other matches under it; otherwise the matches, to pick from. */
+  var q = $('q'), lkout = $('lkout'), tr = $('tr');
+  var hits = [], at = 0, picked = null, sought = 0, seekTimer = 0;
+  var h = EngrowUI.h;
+
+  function seek() {
+    clearTimeout(seekTimer);
+    chrome.storage.local.set({ popupQuery: q.value.slice(0, 200) });
+    var v = q.value.trim();
+    if (!v) { sought++; hits = []; picked = null; lkout.hidden = true; lkout.replaceChildren(); return; }
+    var mine = ++sought;
+    chrome.runtime.sendMessage({ type: 'search', q: v }, function (res) {
+      if (mine !== sought) return;
+      hits = (res && res.hits) || [];
+      picked = hits.length && hits[0].exact ? hits[0] : null;
+      at = 0;
+      draw(res && !res.ok ? res.error : '');
+    });
+  }
+
+  function others() { return hits.filter(function (e) { return e !== picked; }); }
+
+  function draw(error) {
+    var v = q.value.trim(), kids = [];
+    /* Not in the notebook: Google's answer in its place, the way a word
+       selected on a page gets one, and the long box below for more. */
+    if (!hits.length) {
+      var none = h('div', 'lkcard');
+      none.appendChild(h('div', 'nolab', error ? 'Chưa tải được sổ · Google Dịch' : 'Không có trong sổ · Google Dịch'));
+      var slot = h('div');
+      slot.appendChild(EngrowUI.render(null, { text: v }));
+      none.appendChild(slot);
+      kids.push(none);
+      var mine = sought;
+      /* A moment longer than the notebook waits: Google is asked once the
+         typing has stopped, not for every letter on the way. */
+      setTimeout(function () {
+        if (mine !== sought) return;
+        chrome.runtime.sendMessage({ type: 'translate', text: v,
+          dir: EngrowDict.looksVietnamese(v) ? 'vi2en' : 'en2vi' }, function (res) {
+          if (mine !== sought) return;
+          res = res || { ok: false, text: v, error: 'Không dịch được' };
+          slot.replaceChildren(EngrowUI.render(res.entry ? { ok: false, text: v, error: 'Không dịch được' } : res, {}));
+        });
+      }, 400);
+    }
+    if (picked) {
+      var card = h('div', 'lkcard');
+      card.appendChild(EngrowUI.render({ ok: true, text: picked.word, entry: picked }));
+      kids.push(card);
+    }
+    var rest = others();
+    if (rest.length) {
+      var list = h('div', 'hits');
+      if (picked) list.appendChild(h('div', 'more', 'Từ khác'));
+      rest.forEach(function (e, i) {
+        var b = h('button', 'hit' + (i === at && !picked ? ' on' : ''));
+        b.type = 'button';
+        b.appendChild(h('b', '', e.word));
+        if (e.pos) b.appendChild(h('i', '', e.pos));
+        b.appendChild(h('span', '', e.vi.join('; ')));
+        b.addEventListener('click', function () { pick(e); });
+        list.appendChild(b);
+      });
+      kids.push(list);
+    }
+    lkout.replaceChildren.apply(lkout, kids);
+    lkout.hidden = false;
+    var on = lkout.querySelector('.hit.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+
+  function pick(e) {
+    picked = e;
+    at = -1;
+    draw();
+    lkout.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }
+
+  q.addEventListener('input', function () {
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(seek, 120);
+  });
+  q.addEventListener('keydown', function (ev) {
+    var rest = others();
+    if (!picked) rest = hits;
+    var d = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0;
+    if (d && rest.length) {
+      ev.preventDefault();
+      if (picked) { picked = null; at = Math.min(d > 0 ? 1 : 0, hits.length - 1); }
+      else at = Math.max(0, Math.min(hits.length - 1, at + d));
+      draw();
+      return;
+    }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      clearTimeout(seekTimer);
+      if (!picked && rest[at]) pick(rest[at]);
+
+    }
+  });
+
+  /* ---- translating a passage: folded away until it is wanted. */
+  function openTr(withText) {
+    tr.open = true;
+    if (withText) { text.value = withText.slice(0, 5000); changed(); go(); }
+    text.focus();
+  }
+  tr.addEventListener('toggle', function () {
+    chrome.storage.local.set({ popupOpen: tr.open });
+    if (tr.open) {
+      if (text.value.trim() && !out.firstChild) go();
+      /* Opened by a hand on the summary, not by the popup putting it back. */
+      if (document.activeElement === tr.querySelector('summary')) text.focus();
+    } else if (tr.contains(document.activeElement)) {
+      q.focus();
+    }
+  });
+
   /* Settings behind the gear. */
   $('gear').addEventListener('click', function () {
     var open = $('settings').hidden;
@@ -121,27 +243,35 @@
       if (res && res.ok) {
         b.classList.add('done');
         setTimeout(function () { b.classList.remove('done'); }, 1500);
-        if (text.value.trim()) go();
+        if (q.value.trim()) seek();
+        if (tr.open && text.value.trim()) go();
       }
     });
   });
 
-  /* Opened with something selected on the page: start with that. */
-  chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-    var tab = tabs && tabs[0];
-    if (!tab || tab.id == null || !chrome.scripting) return;
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: function () { return String(getSelection()); } })
-      .then(function (r) {
-        var t = r && r[0] && r[0].result;
-        if (t && t.trim()) { text.value = t.trim().slice(0, 5000); changed(); go(); }
-      }, function () { /* a page the extension may not read */ });
-  });
-
   showDir();
-  /* Last, so everything above exists when the answer comes. */
-  chrome.storage.local.get({ popupDir: 'en2vi', popupText: '' }, function (v) {
+  /* Last, so everything above exists when the answer comes. What was left in
+     the boxes comes back; then, if something is selected on the page, that
+     goes in instead — a word or a short phrase to the lookup, anything longer
+     to the translation. */
+  chrome.storage.local.get({ popupDir: 'en2vi', popupText: '', popupQuery: '', popupOpen: false }, function (v) {
     setDir(v.popupDir, true);
     showDir();
-    if (v.popupText && !text.value) { text.value = v.popupText; changed(); go(); }
+    if (v.popupText) { text.value = v.popupText; changed(); }
+    if (v.popupOpen) tr.open = true;
+    if (v.popupQuery) { q.value = v.popupQuery; seek(); q.select(); }
+    q.focus();
+
+    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+      var tab = tabs && tabs[0];
+      if (!tab || tab.id == null || !chrome.scripting) return;
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, func: function () { return String(getSelection()); } })
+        .then(function (r) {
+          var t = String((r && r[0] && r[0].result) || '').trim();
+          if (!t) return;
+          if (t.split(/\s+/).length <= 4 && t.length <= 60) { q.value = t; seek(); q.focus(); q.select(); }
+          else openTr(t);
+        }, function () { /* a page the extension may not read */ });
+    });
   });
 })();

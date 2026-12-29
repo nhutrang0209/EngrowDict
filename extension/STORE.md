@@ -36,7 +36,8 @@ English ⇄ Vietnamese lookup and translation, right on the page you are reading
 • Select a word and press the small E button beside it: you get the IPA, the part of speech and the Vietnamese meaning from the EngrowDict notebook (12,000+ words, phrasal verbs and idioms). Press 🔊 to hear it.
 • Anything not in the notebook, or a whole sentence or paragraph, is translated with Google Translate. The notebook words found inside it are listed underneath with their meanings.
 • Vietnamese text is translated into English.
-• Click the toolbar icon to type or paste text, with ⇄ to switch the direction.
+• Click the toolbar icon to look a word up in the notebook, in English or in Vietnamese (type "hạnh phúc" to find "bliss"). Words not in the notebook get Google Translate's answer.
+• Open "Dịch đoạn văn" (translate a passage) below it to type or paste longer text, with ⇄ to switch the direction.
 • Right-click → "Dịch … với EngrowDict", or press Alt+Shift+E.
 • Choose how it appears: a button to press, translate as soon as you select, or off.
 • Light and dark mode.

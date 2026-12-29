@@ -38,6 +38,19 @@ ok('nothing in the notebook: nothing found', !D.lookup(dict, 'zzqx').entry);
 ok('Vietnamese is not looked up in the English notebook',
    !D.lookup(dict, 'bàn').entry && D.looksVietnamese('Hello there') === false && D.looksVietnamese('Chào bạn'));
 
+const sa = D.search(dict, 'aard');
+ok('lookup box: a start of a word lists the headwords that begin with it',
+   sa.length && sa[0].word.startsWith('aard') && !sa[0].exact, sa.map(e => e.word).join(', '));
+const se = D.search(dict, 'Aardvark');
+ok('  the word itself comes first, marked exact', se[0].word === 'aardvark' && se[0].exact);
+const sf = D.search(dict, someWord + 's');
+ok('  a form of a word reaches its headword', sf[0].word === someWord && sf[0].exact, sf[0] && sf[0].word);
+const sv = D.search(dict, 'lợn đất');
+ok('  Vietnamese finds the word by its meaning', sv.some(e => e.word === 'aardvark'), sv.map(e => e.word).join(', '));
+const sn = D.search(dict, 'lon dat');
+ok('  and without the marks too', sn.some(e => e.word === 'aardvark'));
+ok('  nothing typed, nothing listed; at most 30', D.search(dict, '  ').length === 0 && D.search(dict, 'a').length === 30);
+
 const g = D.readGoogle([[['Xin chào, ', 'Hello, ', null], ['bạn khỏe không?', 'how are you?']], null, 'en']);
 ok('Google: the sentences joined, and the language it came from', g.text === 'Xin chào, bạn khỏe không?' && g.from === 'en');
 const g2 = D.readGoogle([[['chạy', 'run']], [['động từ', ['chạy', 'vận hành', 'điều hành']], ['danh từ', ['cuộc chạy']]], 'en']);

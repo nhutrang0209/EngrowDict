@@ -18,6 +18,14 @@
   </header>
 
   <main id="main">
+    <div class="lk">
+      <svg class="glass" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Tra từ trong sổ… (Anh hoặc Việt)" aria-label="Tra từ trong sổ EngrowDict">
+    </div>
+    <div id="lkout" class="lkout" hidden></div>
+
+    <details id="tr" class="tr">
+      <summary><span>Dịch đoạn văn</span><small>Google Dịch</small></summary>
     <div class="langs" role="group" aria-label="Chiều dịch">
       <span id="from" class="lang">Tiếng Anh</span>
       <button id="swap" class="swap" title="Đổi chiều dịch" aria-label="Đổi chiều dịch">
@@ -27,7 +35,7 @@
     </div>
 
     <div class="input">
-      <textarea id="text" rows="3" placeholder="Nhập hoặc dán chữ cần dịch" autofocus spellcheck="false"></textarea>
+      <textarea id="text" rows="3" placeholder="Nhập hoặc dán chữ cần dịch" spellcheck="false"></textarea>
       <div class="bar">
         <button id="clear" class="icon small" title="Xoá" aria-label="Xoá" hidden>×</button>
         <span id="count" class="count"></span>
@@ -37,6 +45,7 @@
     </div>
 
     <div id="out" class="out" hidden></div>
+    </details>
   </main>
 
   <section id="settings" class="settings" hidden>

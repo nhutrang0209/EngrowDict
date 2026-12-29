@@ -113,6 +113,11 @@ function answer(text, dir) {
 chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
   if (!msg) return false;
   if (msg.type === 'translate') { answer(msg.text, msg.dir).then(reply); return true; }
+  if (msg.type === 'search') {
+    notebook().then(function (nb) { reply({ ok: true, hits: D.search(nb, msg.q, 30) }); },
+                    function (err) { reply({ ok: false, hits: [], error: err.message }); });
+    return true;
+  }
   if (msg.type === 'status') {
     notebook().then(function () { reply({ ok: true, meta: meta }); },
                     function (err) { reply({ ok: false, error: err.message, meta: meta }); });
