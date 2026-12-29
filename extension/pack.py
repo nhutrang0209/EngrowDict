@@ -34,6 +34,42 @@ for size in (16, 32, 48, 128):
     out.paste(pic, ((size - inner) // 2, (size - inner) // 2), pic)
     out.save(os.path.join(ICONS, 'icon-%d.png' % size))
 
+"""The Store wants its pictures as 24-bit PNG, no alpha: the screenshots are
+flattened, and the small promo tile (440x280) is drawn here."""
+STORE = os.path.join(HERE, 'store')
+from PIL import ImageFont
+for f in os.listdir(STORE):
+    p = os.path.join(STORE, f)
+    if f.startswith('screenshot') and f.endswith('.png'):
+        im = Image.open(p)
+        if im.mode != 'RGB':
+            im.convert('RGB').save(p)
+
+def font(names, size):
+    for n in names:
+        try:
+            return ImageFont.truetype(os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts', n), size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+GREEN, PAPER, SOFT = (13, 107, 79), (242, 251, 246), (190, 225, 207)
+tile = Image.new('RGB', (440, 280), GREEN)
+d = ImageDraw.Draw(tile)
+mark = big.resize((84, 84), Image.LANCZOS)
+m = Image.new('L', (84, 84), 0)
+ImageDraw.Draw(m).rounded_rectangle([0, 0, 83, 83], radius=18, fill=255)
+tile.paste(Image.new('RGB', (92, 92), PAPER), (36, 40), Image.new('L', (92, 92), 0))
+ring = Image.new('L', (92, 92), 0)
+ImageDraw.Draw(ring).rounded_rectangle([0, 0, 91, 91], radius=21, fill=255)
+tile.paste(Image.new('RGB', (92, 92), PAPER), (36, 40), ring)
+tile.paste(mark.convert('RGB'), (40, 44), m)
+d.text((146, 52), 'EngrowDict', font=font(['georgiab.ttf', 'timesbd.ttf'], 40), fill=PAPER)
+d.text((148, 104), 'English ↔ Vietnamese', font=font(['segoeuisb.ttf', 'segoeui.ttf', 'arial.ttf'], 20), fill=SOFT)
+d.text((36, 168), 'Select a word: IPA and the Vietnamese meaning.', font=font(['segoeui.ttf', 'arial.ttf'], 17), fill=PAPER)
+d.text((36, 196), 'Not in the notebook? Google Translate.', font=font(['segoeui.ttf', 'arial.ttf'], 17), fill=PAPER)
+tile.save(os.path.join(STORE, 'promo-small-440x280.png'))
+
 version = json.load(open(os.path.join(HERE, 'manifest.json'), encoding='utf-8'))['version']
 name = os.path.join(DIST, 'engrowdict-extension-%s.zip' % version)
 with zipfile.ZipFile(name, 'w', zipfile.ZIP_DEFLATED) as z:

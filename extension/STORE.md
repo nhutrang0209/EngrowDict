@@ -21,9 +21,9 @@ python extension/pack.py
 
 ### Store listing
 
-**Tên:** EngrowDict – Tra từ & dịch Anh Việt  
+**Tên:** EngrowDict – English-Vietnamese Dictionary & Translator  
 **Category:** Education  
-**Language:** Vietnamese
+**Language:** English
 
 **Mô tả ngắn** (có sẵn trong manifest):
 Bôi đen để tra từ: hiện IPA và nghĩa tiếng Việt từ sổ EngrowDict, chữ chưa có trong sổ thì dịch bằng Google Dịch.
@@ -31,16 +31,17 @@ Bôi đen để tra từ: hiện IPA và nghĩa tiếng Việt từ sổ EngrowD
 **Mô tả chi tiết:**
 
 ```
-Tra từ và dịch Anh ⇄ Việt ngay trên trang đang đọc.
+English ⇄ Vietnamese lookup and translation, right on the page you are reading.
 
-• Bôi đen một từ, bấm nút E nhỏ hiện bên cạnh: hiện phiên âm IPA, loại từ và nghĩa tiếng Việt lấy từ sổ từ vựng EngrowDict (hơn 12.000 từ, cụm động từ và thành ngữ). Bấm 🔊 để nghe đọc.
-• Chữ chưa có trong sổ, hoặc cả câu, cả đoạn: dịch bằng Google Dịch. Các từ trong đoạn đó có trong sổ thì được liệt kê kèm nghĩa ở bên dưới.
-• Chữ tiếng Việt thì dịch sang tiếng Anh.
-• Bấm vào biểu tượng trên thanh công cụ để gõ hoặc dán chữ cần dịch.
-• Chuột phải → “Dịch … với EngrowDict”, hoặc phím tắt Alt+Shift+E.
-• Chọn kiểu hiện: nút E để bấm dịch, dịch ngay khi bôi đen, hoặc tắt.
+• Select a word and press the small E button beside it: you get the IPA, the part of speech and the Vietnamese meaning from the EngrowDict notebook (12,000+ words, phrasal verbs and idioms). Press 🔊 to hear it.
+• Anything not in the notebook, or a whole sentence or paragraph, is translated with Google Translate. The notebook words found inside it are listed underneath with their meanings.
+• Vietnamese text is translated into English.
+• Click the toolbar icon to type or paste text, with ⇄ to switch the direction.
+• Right-click → "Dịch … với EngrowDict", or press Alt+Shift+E.
+• Choose how it appears: a button to press, translate as soon as you select, or off.
+• Light and dark mode.
 
-Không cần tài khoản, không quảng cáo, không lưu lịch sử. Sổ từ được tải về máy nên tra rất nhanh.
+No account, no ads, no history kept. The word list is stored on your computer, so lookups are instant.
 ```
 
 ### Privacy practices
