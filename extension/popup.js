@@ -131,6 +131,16 @@
         });
       }, 400);
     }
+    if (picked && hits.length > 1) {
+      var back = h('button', 'back');
+      back.type = 'button';
+      back.title = 'Quay lại danh sách gợi ý (↑ ↓)';
+      back.appendChild(h('span', 'arrow', '←'));
+      back.appendChild(h('span', '', 'Gợi ý cho “' + v + '”'));
+      back.appendChild(h('small', '', hits.length + (hits.length >= 30 ? '+' : '') + ' từ'));
+      back.addEventListener('click', unpick);
+      kids.push(back);
+    }
     if (picked) {
       var card = h('div', 'lkcard');
       card.appendChild(EngrowUI.render({ ok: true, text: picked.word, entry: picked }));
@@ -183,7 +193,24 @@
     return node;
   }
 
+  /* Back to the list from a card, on the row that was opened and scrolled
+     where it was. */
+  var listTop = 0;
+  function unpick() {
+    var was = hits.indexOf(picked);
+    picked = null;
+    at = Math.max(0, was);
+    draw();
+    var list = lkout.querySelector('.hits');
+    if (list) list.scrollTop = listTop;
+    var on = lkout.querySelector('.hit.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+    q.focus();
+  }
+
   function pick(e) {
+    var list = lkout.querySelector('.hits');
+    if (!picked && list) listTop = list.scrollTop;
     picked = e;
     at = -1;
     draw();

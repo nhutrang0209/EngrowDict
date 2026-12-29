@@ -43,6 +43,15 @@ h1 { font: 700 18px/1 var(--serif); letter-spacing: -.01em; margin: 0; flex: 1; 
   margin-top: 8px; background: var(--raised); border: 1px solid var(--rule);
   border-radius: var(--r-m); box-shadow: var(--lift-1); overflow: hidden;
 }
+.back {
+  display: flex; align-items: center; gap: 7px; width: 100%; cursor: pointer; text-align: left;
+  border: 0; border-bottom: 1px solid var(--hair); background: var(--sunk);
+  padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: var(--accent);
+}
+.back:hover { background: var(--accent-soft); color: var(--accent-hi); }
+.back .arrow { font-size: 14px; line-height: 1; }
+.back span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back small { font: 10.5px var(--mono); color: var(--faint); font-weight: 400; }
 .lkcard { padding: 13px 15px 14px; }
 .lkcard + .hits { border-top: 1px solid var(--hair); }
 .hits { max-height: 360px; overflow-y: auto; padding: 4px; }
