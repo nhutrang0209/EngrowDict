@@ -146,10 +146,10 @@
       card.appendChild(EngrowUI.render({ ok: true, text: picked.word, entry: picked }));
       kids.push(card);
     }
-    var rest = others();
+    /* A card is the whole answer: the list waits behind the back bar. */
+    var rest = picked ? [] : others();
     if (rest.length) {
       var list = h('div', 'hits');
-      if (picked) list.appendChild(h('div', 'more', 'Từ khác'));
       rest.forEach(function (e, i) {
         var b = h('button', 'hit' + (i === at && !picked ? ' on' : ''));
         b.type = 'button';
@@ -226,9 +226,9 @@
     var rest = others();
     if (!picked) rest = hits;
     var d = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0;
-    if (d && rest.length) {
+    if (d && hits.length > 1) {
       ev.preventDefault();
-      if (picked) { picked = null; at = Math.min(d > 0 ? 1 : 0, hits.length - 1); }
+      if (picked) { unpick(); return; }
       else at = Math.max(0, Math.min(hits.length - 1, at + d));
       draw();
       return;
