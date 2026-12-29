@@ -20,6 +20,63 @@ var EngrowDict = (function () {
   var VI_MARKS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
   function looksVietnamese(text) { return VI_MARKS.test(String(text || '')); }
 
+  /* The other names an entry answers to, the way the web page finds them:
+     its note ("by-law = bye-law"), and the lead-in of a definition ("cast a
+     look: ..." — the words before the colon, never the definition after it).
+     A name is four words at most and is not a label like "formal". */
+  var LABEL_WORDS = {};
+  ('abbreviation formal informal old use fashioned old-fashioned literary slang '
+    + 'offensive humorous specialized specialised approving disapproving figurative '
+    + 'noun verb adjective adverb adj adv n v us uk br am plural singular countable '
+    + 'uncountable also see compare opposite or and')
+    .split(' ').forEach(function (w) { LABEL_WORDS[w] = true; });
+  var PLACEHOLDERS = /\b(sb|sth|somebody|someone|something|sb's|sth's|one's|oneself)\b/gi;
+
+  function leadInEnd(text) {
+    var t = String(text || '');
+    var i = t.indexOf(':');
+    return (i > 0 && i <= 70 && (t.charAt(i + 1) === ' ' || i === t.length - 1)) ? i : -1;
+  }
+
+  function namesIn(text) {
+    var out = [];
+    String(text || '').replace(/\b(US|UK|Am|Br|AmE|BrE)\s*:/g, ';')
+      .split(/\s+=\s+|\s*\|\s*|\s*~\s*|\s+\/\s+|;|,\s*/)
+      .forEach(function (bit) {
+        var t = bit.replace(/\([^)]*\)/g, ' ').replace(PLACEHOLDERS, ' ')
+          .replace(/\betc\.?/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (!t || !/[a-z]/i.test(t) || /[ˈː]/.test(t) || /^\/|\/$/.test(t)) return;
+        var slash = t.match(/(\S+\/\S+)/);
+        var vars = slash ? slash[1].split('/').slice(0, 4).map(function (o) {
+          return t.replace(slash[1], o);
+        }) : [t];
+        vars.forEach(function (v) {
+          v = v.replace(/\s+/g, ' ').trim();
+          var ws = v.split(' ');
+          if (!v || ws.length > 4) return;
+          if (ws.every(function (x) { return LABEL_WORDS[x.toLowerCase()]; })) return;
+          out.push(v);
+        });
+      });
+    return out;
+  }
+
+  function altNames(e) {
+    var raw = namesIn(e.note);
+    for (var i = 0; i < (e.senses || []).length; i++) {
+      var d = e.senses[i].def || '';
+      var c = leadInEnd(d);
+      if (c > -1) raw = raw.concat(namesIn(d.slice(0, c)));
+    }
+    var seen = {}, out = [];
+    seen[norm(e.word)] = true;
+    raw.forEach(function (r) {
+      var k = norm(r);
+      if (!seen[k]) { seen[k] = true; out.push(r); }
+    });
+    return out;
+  }
+
   /** The published data, cut down to what the extension shows. */
   function slim(data) {
     var out = [];
@@ -33,7 +90,9 @@ var EngrowDict = (function () {
         if (v && !seen[v]) { seen[v] = true; vi.push(v); }
       }
       if (!vi.length) continue;
-      out.push([String(e.word), e.type || 'word', e.pos || '', e.ipa || '', vi]);
+      var alts = altNames(e);
+      out.push(alts.length ? [String(e.word), e.type || 'word', e.pos || '', e.ipa || '', vi, alts]
+                           : [String(e.word), e.type || 'word', e.pos || '', e.ipa || '', vi]);
     }
     return out;
   }
@@ -167,12 +226,15 @@ var EngrowDict = (function () {
     if (!k) return [];
     if (!dict.keys) {
       dict.keys = dict.rows.map(function (r) { return norm(r[0]); });
+      dict.alts = dict.rows.map(function (r) { return (r[5] || []).map(norm); });
       dict.vis = dict.rows.map(function (r) { return norm(r[4].join(' | ')); });
       dict.means = dict.rows.map(function (r) {
         return norm(r[4].join(';')).split(/\s*[;\/]\s*/);
       });
     }
     var vi = looksVietnamese(q);
+    var via = {};
+    var r5 = function (n) { return dict.rows[n][5] || []; };
     var buckets = [[], [], [], [], [], [], [], []];
     for (var i = 0; i < dict.rows.length; i++) {
       var w = dict.keys[i], s = -1;
@@ -181,6 +243,13 @@ var EngrowDict = (function () {
         else if (w.lastIndexOf(k, 0) === 0) s = 2;
         else if (w.indexOf(' ' + k) > -1) s = 3;
         else if (k.length > 1 && w.indexOf(k) > -1) s = 4;
+        /* Another name it answers to, a step below the headword itself. */
+        var al = dict.alts[i];
+        for (var x = 0; x < al.length; x++) {
+          var t = al[x] === k ? 1 : al[x].lastIndexOf(k, 0) === 0 ? 2
+            : al[x].indexOf(' ' + k) > -1 ? 3 : -1;
+          if (t > -1 && (s < 0 || t < s)) { s = t; via[i] = r5(i)[x]; }
+        }
       }
       /* By meaning: one that is exactly what was typed, then one that starts
          with it, then anywhere — "hạnh phúc" before "niềm hạnh phúc". */
@@ -201,6 +270,10 @@ var EngrowDict = (function () {
     }
     /* Among words found by their meaning, the one with fewest meanings is the
        one that most means it: "felicity" before "bed". */
+    /* Among headwords, a→z, so "look at" comes before "lookout" as it does
+       on the web page and in a printed dictionary. */
+    var az = function (a, b) { return dict.keys[a] < dict.keys[b] ? -1 : dict.keys[a] > dict.keys[b] ? 1 : 0; };
+    if (!vi) for (var t2 = 2; t2 <= 4; t2++) buckets[t2].sort(az);
     var few = function (a, b) { return dict.means[a].length - dict.means[b].length; };
     for (var t = vi ? 2 : 5; t < buckets.length; t++) buckets[t].sort(few);
     var out = [], seen = {};
@@ -210,7 +283,8 @@ var EngrowDict = (function () {
         if (seen[n]) continue;
         seen[n] = true;
         var e = entryOf(dict.rows[n]);
-        e.exact = b < 2;
+        e.exact = b < 2 && !via[n];
+        if (via[n] && dict.keys[n].indexOf(k) < 0) e.via = via[n];
         out.push(e);
       }
     }

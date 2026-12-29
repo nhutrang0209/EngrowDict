@@ -88,7 +88,9 @@
   var hits = [], at = 0, picked = null, sought = 0, seekTimer = 0;
   var h = EngrowUI.h;
 
-  function seek() {
+  /* `open`: a word that is exactly the one asked opens as a card at once —
+     for a selection brought in from the page. Typing only ever lists. */
+  function seek(open) {
     clearTimeout(seekTimer);
     chrome.storage.local.set({ popupQuery: q.value.slice(0, 200) });
     var v = q.value.trim();
@@ -97,7 +99,7 @@
     chrome.runtime.sendMessage({ type: 'search', q: v }, function (res) {
       if (mine !== sought) return;
       hits = (res && res.hits) || [];
-      picked = hits.length && hits[0].exact ? hits[0] : null;
+      picked = open === true && hits.length && hits[0].exact ? hits[0] : null;
       at = 0;
       draw(res && !res.ok ? res.error : '');
     });
@@ -141,9 +143,16 @@
       rest.forEach(function (e, i) {
         var b = h('button', 'hit' + (i === at && !picked ? ' on' : ''));
         b.type = 'button';
-        b.appendChild(h('b', '', e.word));
-        if (e.pos) b.appendChild(h('i', '', e.pos));
-        b.appendChild(h('span', '', e.vi.join('; ')));
+        var top = h('div', 'top');
+        top.appendChild(marked('b', e.word, v));
+        if (e.pos) top.appendChild(h('i', '', e.pos));
+        b.appendChild(top);
+        if (e.via) {
+          var via = h('small', 'via', 'via ');
+          via.appendChild(marked('span', e.via, v));
+          b.appendChild(via);
+        }
+        b.appendChild(marked('span', e.vi.join('; '), v));
         b.addEventListener('click', function () { pick(e); });
         list.appendChild(b);
       });
@@ -153,6 +162,21 @@
     lkout.hidden = false;
     var on = lkout.querySelector('.hit.on');
     if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+
+  /* What was typed, lit up where it is in the word or the meaning — the
+     same mark the web page's list uses. */
+  function marked(tag, text, typed) {
+    var node = h(tag), k = EngrowDict.norm(typed.trim());
+    var i = k ? EngrowDict.norm(text).indexOf(k) : -1;
+    if (i < 0 || EngrowDict.norm(text).length !== text.length) {
+      node.textContent = text;
+      return node;
+    }
+    node.appendChild(document.createTextNode(text.slice(0, i)));
+    node.appendChild(h('mark', '', text.slice(i, i + k.length)));
+    node.appendChild(document.createTextNode(text.slice(i + k.length)));
+    return node;
   }
 
   function pick(e) {
@@ -269,7 +293,7 @@
         .then(function (r) {
           var t = String((r && r[0] && r[0].result) || '').trim();
           if (!t) return;
-          if (t.split(/\s+/).length <= 4 && t.length <= 60) { q.value = t; seek(); q.focus(); q.select(); }
+          if (t.split(/\s+/).length <= 4 && t.length <= 60) { q.value = t; seek(true); q.focus(); q.select(); }
           else openTr(t);
         }, function () { /* a page the extension may not read */ });
     });

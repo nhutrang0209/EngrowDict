@@ -14,7 +14,7 @@ const rows = D.slim(data);
 const dict = D.index(rows);
 
 ok('the notebook is cut down to word, kind, part of speech, IPA and Vietnamese',
-   rows.length > 10000 && rows.every(r => r.length === 5 && Array.isArray(r[4]) && r[4].length));
+   rows.length > 10000 && rows.every(r => (r.length === 5 || (r.length === 6 && r[5].length)) && Array.isArray(r[4]) && r[4].length));
 const size = JSON.stringify(rows).length;
 ok('  small enough to keep in the browser', size < 3e6, Math.round(size / 1024) + ' KB');
 ok('  no English definitions in it', !JSON.stringify(rows).includes('lives underground and eats insects'));
@@ -50,6 +50,11 @@ ok('  Vietnamese finds the word by its meaning', sv.some(e => e.word === 'aardva
 const sn = D.search(dict, 'lon dat');
 ok('  and without the marks too', sn.some(e => e.word === 'aardvark'));
 ok('  nothing typed, nothing listed; at most 30', D.search(dict, '  ').length === 0 && D.search(dict, 'a').length === 30);
+
+const sl = D.search(dict, 'look');
+ok('  another name an entry answers to brings it up, and says which',
+   sl.some(e => e.via && /look/.test(e.via)) && sl[0].word === 'look at', sl.map(e => e.word + (e.via ? ' (' + e.via + ')' : '')).join(', '));
+ok('  the other names are names, never a definition', rows.every(r => !r[5] || r[5].every(n => n.split(' ').length <= 4)));
 
 const g = D.readGoogle([[['Xin chào, ', 'Hello, ', null], ['bạn khỏe không?', 'how are you?']], null, 'en']);
 ok('Google: the sentences joined, and the language it came from', g.text === 'Xin chào, bạn khỏe không?' && g.from === 'en');
