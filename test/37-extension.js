@@ -62,6 +62,13 @@ ok('  one letter: the headwords that begin with it come first, a to z',
    && s1.map(e => e.word.toLowerCase()).join('|') === s1.map(e => e.word.toLowerCase()).sort().join('|'),
    s1.slice(0, 5).map(e => e.word).join(', '));
 
+const defs = D.definitions(data);
+const la = D.search(dict, 'look at')[0];
+ok('definitions, when turned on: one list per row, in step with the rows',
+   defs.length === rows.length && defs[la.id].length >= 1 && defs[la.id].every(s => s.length === 2),
+   JSON.stringify(defs[la.id][0]));
+ok('  a card links to its word on the web page', la.link === D.SITE_URL + '#w=look%20at&t=' + la.type, la.link);
+
 const g = D.readGoogle([[['Xin chào, ', 'Hello, ', null], ['bạn khỏe không?', 'how are you?']], null, 'en']);
 ok('Google: the sentences joined, and the language it came from', g.text === 'Xin chào, bạn khỏe không?' && g.from === 'en');
 const g2 = D.readGoogle([[['chạy', 'run']], [['động từ', ['chạy', 'vận hành', 'điều hành']], ['danh từ', ['cuộc chạy']]], 'en']);

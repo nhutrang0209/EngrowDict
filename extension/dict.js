@@ -97,8 +97,30 @@ var EngrowDict = (function () {
     return out;
   }
 
-  function entryOf(row) {
-    return { word: row[0], type: row[1], pos: row[2], ipa: row[3], vi: row[4] };
+  /* The English definitions, for a reader who turns them on in the settings:
+     one list per row of slim(), in the same order, each sense as
+     [definition, Vietnamese]. Kept apart from the rows so that with the
+     setting off they are never fetched into storage at all. */
+  function definitions(data) {
+    var out = [];
+    var list = (data && data.entries) || [];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e || !e.word) continue;
+      var senses = [], anyVi = false;
+      for (var s = 0; s < (e.senses || []).length; s++) {
+        var d = String(e.senses[s].def || '').trim(), v = String(e.senses[s].vi || '').trim();
+        if (v) anyVi = true;
+        if (d || v) senses.push([d, v]);
+      }
+      if (anyVi) out.push(senses);
+    }
+    return out;
+  }
+
+  function entryOf(row, n) {
+    return { id: n, word: row[0], type: row[1], pos: row[2], ipa: row[3], vi: row[4],
+             link: SITE_URL + '#w=' + encodeURIComponent(row[0]) + '&t=' + encodeURIComponent(row[1]) };
   }
 
   function index(rows) {
@@ -155,10 +177,10 @@ var EngrowDict = (function () {
     var ws = words(text);
     if (!ws.length) return res;
     var whole = ws.join(' ');
-    if (whole in dict.byWord) { res.entry = entryOf(dict.rows[dict.byWord[whole]]); return res; }
+    if (whole in dict.byWord) { res.entry = entryOf(dict.rows[dict.byWord[whole]], dict.byWord[whole]); return res; }
     if (ws.length === 1) {
       var at = one(dict, ws[0]);
-      if (at > -1) res.entry = entryOf(dict.rows[at]);
+      if (at > -1) res.entry = entryOf(dict.rows[at], at);
       return res;
     }
     var taken = {};
@@ -169,7 +191,7 @@ var EngrowDict = (function () {
         if (run in dict.byWord) { hit = dict.byWord[run]; len = n; }
       }
       if (hit < 0 && ws[i].length > 2) { hit = one(dict, ws[i]); len = 1; }
-      if (hit > -1 && !taken[hit]) { taken[hit] = true; res.found.push(entryOf(dict.rows[hit])); }
+      if (hit > -1 && !taken[hit]) { taken[hit] = true; res.found.push(entryOf(dict.rows[hit], hit)); }
       i += Math.max(len, 1);
     }
     return res;
@@ -289,7 +311,7 @@ var EngrowDict = (function () {
         var n = buckets[b][j];
         if (seen[n]) continue;
         seen[n] = true;
-        var e = entryOf(dict.rows[n]);
+        var e = entryOf(dict.rows[n], n);
         e.exact = b === 0;
         e.how = how[n];
         if (how[n] === 'alt') e.via = via[n];
@@ -301,7 +323,7 @@ var EngrowDict = (function () {
 
   return {
     DATA_URL: DATA_URL, SITE_URL: SITE_URL,
-    norm: norm, looksVietnamese: looksVietnamese, slim: slim, index: index,
+    norm: norm, looksVietnamese: looksVietnamese, slim: slim, definitions: definitions, index: index,
     lemmas: lemmas, lookup: lookup, search: search, readGoogle: readGoogle, pieces: pieces
   };
 })();

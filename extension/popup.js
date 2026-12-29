@@ -90,6 +90,8 @@
 
   /* `open`: a word that is exactly the one asked opens as a card at once —
      for a selection brought in from the page. Typing only ever lists. */
+  var afterSeek = null;
+  function seekThen(fn) { afterSeek = fn; seek(); }
   function seek(open) {
     clearTimeout(seekTimer);
     chrome.storage.local.set({ popupQuery: q.value.slice(0, 200) });
@@ -102,6 +104,7 @@
       picked = open === true && hits.length && hits[0].exact ? hits[0] : null;
       at = 0;
       draw(res && !res.ok ? res.error : '');
+      if (afterSeek) { var f = afterSeek; afterSeek = null; f(); }
     });
   }
 
@@ -268,6 +271,26 @@
   chrome.storage.sync.get({ mode: 'button' }, function (v) {
     var r = document.querySelector('input[name=mode][value="' + v.mode + '"]');
     if (r) r.checked = true;
+  });
+  /* The English definitions: off unless turned on here. The notebook is
+     fetched again with them (or without), then whatever is open is drawn
+     again so the change shows at once. */
+  chrome.storage.sync.get({ defs: false }, function (v) { $('defs').checked = !!v.defs; });
+  $('defs').addEventListener('change', function () {
+    var on = $('defs').checked;
+    $('status').textContent = on ? 'Đang tải định nghĩa…' : 'Đang cập nhật sổ…';
+    chrome.storage.sync.set({ defs: on }, function () {
+      chrome.runtime.sendMessage({ type: 'refresh' }, function (res) {
+        shown(res);
+        if (q.value.trim()) {
+          var was = picked && picked.id;
+          seekThen(function () {
+            if (was == null) return;
+            for (var i = 0; i < hits.length; i++) if (hits[i].id === was) { pick(hits[i]); return; }
+          });
+        }
+      });
+    });
   });
   document.querySelectorAll('input[name=mode]').forEach(function (r) {
     r.addEventListener('change', function () { chrome.storage.sync.set({ mode: r.value }); });

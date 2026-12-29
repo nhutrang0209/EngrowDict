@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="cdf9471993cd">
+<meta name="build" content="0873dde09802">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -15237,6 +15237,8 @@ button.test-item:hover { background: var(--tint); }
     rebuild();
     refresh();
     shelf();
+    openFromLink();
+    window.addEventListener("hashchange", openFromLink);
 
     if (MODE === "static") return;
     if (!checkWrite()) {
@@ -15244,6 +15246,31 @@ button.test-item:hover { background: var(--tint); }
         setTimeout(function () { if (!checkWrite()) goReadOnly(); }, 300);
       });
     }
+  }
+
+  /* #w=look%20at opens that word in the dictionary: the link the Chrome
+     extension's "Open in the dictionary" follows. The hash is cleared once it
+     has been read, so a reload lands where the reader is, not back here. */
+  function openFromLink() {
+    if (!/^#w=/.test(location.hash || "")) return;
+    var p = new URLSearchParams(location.hash.slice(1));
+    var want = norm((p.get("w") || "").trim()), type = p.get("t") || "";
+    history.replaceState(null, "", location.pathname + location.search);
+    var e = null, i;
+    for (i = 0; i < entries.length && !e; i++) {
+      if (entries[i]._w === want && (!type || entries[i].type === type)) e = entries[i];
+    }
+    for (i = 0; i < entries.length && !e; i++) if (entries[i]._w === want) e = entries[i];
+    if (!e) return;
+    view = "vocab";
+    kindFilter = "all";
+    selectedRead = null;
+    query = "";
+    if (qInput) qInput.value = "";
+    syncViewButtons();
+    refresh();
+    select(e.id);
+    showDetail();
   }
 
   function checkWrite() {

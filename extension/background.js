@@ -20,9 +20,16 @@ function fetchNotebook() {
     .then(function (data) {
       var rows = D.slim(data);
       if (!rows.length) throw new Error('the notebook is empty');
-      dict = D.index(rows);
-      meta = { at: Number(data.at) || Date.now(), count: rows.length, checked: Date.now() };
-      return chrome.storage.local.set({ rows: rows, meta: meta }).then(function () { return dict; });
+      return defsWanted().then(function (want) {
+        var next = D.index(rows);
+        next.defs = want ? D.definitions(data) : null;
+        meta = { at: Number(data.at) || Date.now(), count: rows.length, checked: Date.now() };
+        var keep = { rows: rows, meta: meta };
+        if (next.defs) keep.defs = next.defs;
+        return chrome.storage.local.set(keep)
+          .then(function () { return next.defs ? null : chrome.storage.local.remove('defs'); })
+          .then(function () { dict = next; return dict; });
+      });
     })
     .finally(function () { fetching = null; });
   return fetching;
@@ -34,15 +41,31 @@ function notebook() {
     if (Date.now() - meta.checked > DAY) fetchNotebook().catch(function () {});
     return Promise.resolve(dict);
   }
-  return chrome.storage.local.get(['rows', 'meta']).then(function (got) {
+  return chrome.storage.local.get(['rows', 'meta', 'defs']).then(function (got) {
     if (got.rows && got.rows.length) {
       dict = D.index(got.rows);
+      dict.defs = got.defs && got.defs.length === got.rows.length ? got.defs : null;
       meta = got.meta || meta;
       if (Date.now() - (meta.checked || 0) > DAY) fetchNotebook().catch(function () {});
       return dict;
     }
     return fetchNotebook();
   });
+}
+
+/* The English definitions are off unless the reader turns them on (⚙ in the
+   popup). Turning them on or off fetches the notebook again, with or without. */
+function defsWanted() {
+  return chrome.storage.sync.get({ defs: false }).then(function (v) { return !!v.defs; });
+}
+chrome.storage.onChanged.addListener(function (ch, area) {
+  if (area === 'sync' && ch.defs) fetchNotebook().catch(function () {});
+});
+
+/** An entry with its senses, definition and Vietnamese, when those are on. */
+function withDefs(e) {
+  if (e && dict && dict.defs && dict.defs[e.id]) e.senses = dict.defs[e.id];
+  return e;
 }
 
 function google(text, to, withDict, from) {
@@ -101,7 +124,7 @@ function answer(text, dir) {
   if (!text) return Promise.resolve({ ok: false, error: 'Chưa chọn chữ nào' });
   return notebook().catch(function () { return null; }).then(function (nb) {
     var said = dir === 'vi2en' ? { entry: null, found: [] } : D.lookup(nb, text);
-    if (said.entry) return { ok: true, text: text, entry: said.entry };
+    if (said.entry) return { ok: true, text: text, entry: withDefs(said.entry) };
     return translate(text, dir).then(function (mt) {
       return { ok: true, text: text, mt: mt, found: said.found };
     }, function (err) {
@@ -114,7 +137,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
   if (!msg) return false;
   if (msg.type === 'translate') { answer(msg.text, msg.dir).then(reply); return true; }
   if (msg.type === 'search') {
-    notebook().then(function (nb) { reply({ ok: true, hits: D.search(nb, msg.q, 30) }); },
+    notebook().then(function (nb) { reply({ ok: true, hits: D.search(nb, msg.q, 30).map(withDefs) }); },
                     function (err) { reply({ ok: false, hits: [], error: err.message }); });
     return true;
   }

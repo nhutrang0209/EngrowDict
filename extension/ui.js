@@ -68,6 +68,18 @@ var EngrowUI = (function () {
     '  color:var(--faint); display:block; margin-bottom:5px; }',
     '.also-item { margin:4px 0; font-size:13.5px; color:var(--ink-2); line-height:1.45; }',
     '.also-word { font-family:var(--serif); font-size:15px; font-weight:600; color:var(--ink); margin-right:7px; }',
+    '.senses-list { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:12px;',
+    '  max-height:min(300px,50vh); overflow-y:auto; overscroll-behavior:contain;',
+    '  scrollbar-width:thin; scrollbar-color:var(--rule) transparent; }',
+    '.sense { display:flex; gap:11px; align-items:baseline; }',
+    '.sense .num { flex:none; width:12px; font-family:var(--mono); font-size:11px; color:var(--accent); text-align:right; }',
+    '.sense .sb { flex:1; min-width:0; }',
+    '.sense .def { font-size:13.5px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere; }',
+    '.sense .vi { margin-top:5px; padding:1px 0 1px 10px; border-left:2px solid var(--accent);',
+    '  font-size:13.5px; line-height:1.45; color:var(--ink-2); overflow-wrap:anywhere; }',
+    '.sense .vi.only { margin-top:0; color:var(--ink); font-size:14px; }',
+    '.senses-list + .row { margin-top:14px; }',
+    '.btn.wide { flex:1; justify-content:center; font-weight:600; padding:8px 11px; }',
     '.row { margin-top:13px; display:flex; gap:7px; flex-wrap:wrap; align-items:center; }',
     '.glosses.senses + .row { margin-top:12px; }',
     '.btn { all:unset; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; cursor:pointer;',
@@ -163,17 +175,46 @@ var EngrowUI = (function () {
     var box = h('div', 'eg');
     var text = (res && res.text) || opts.text || '';
 
+    /* A word in the notebook, laid out as the web page's lookup card: each
+       sense numbered, its English definition (when turned on) with the
+       Vietnamese set under it behind a rule, and a way into the full page. */
     if (res && res.entry) {
       var e = res.entry;
       var picked = h('div', 'picked', e.word);
       picked.appendChild(sayButton(e.word));
       box.appendChild(picked);
-      var sub = subLine(e, e.vi.length);
+      var items = e.senses && e.senses.length ? e.senses
+        : e.vi.map(function (v) { return ['', v]; });
+      var sub = subLine(e, items.length);
       if (sub.textContent) box.appendChild(sub);
-      var senses = h('div', 'glosses senses');
-      e.vi.forEach(function (v) { senses.appendChild(h('div', 'g', v)); });
-      box.appendChild(senses);
-      box.appendChild(row(e.word, 'en', 'vi', e.vi.join('; '), 'Sổ EngrowDict'));
+      var list = h('ol', 'senses-list');
+      items.forEach(function (sn, i) {
+        var li = h('li', 'sense');
+        li.appendChild(h('span', 'num', String(i + 1)));
+        var body = h('div', 'sb');
+        if (sn[0]) body.appendChild(h('div', 'def', sn[0]));
+        if (sn[1]) body.appendChild(h('div', 'vi' + (sn[0] ? '' : ' only'), sn[1]));
+        li.appendChild(body);
+        list.appendChild(li);
+      });
+      box.appendChild(list);
+      var r = h('div', 'row');
+      if (e.link) {
+        var open = h('a', 'btn wide', 'Mở trong từ điển ↗');
+        open.href = e.link;
+        open.target = '_blank';
+        open.rel = 'noopener';
+        r.appendChild(open);
+      }
+      var c = h('button', 'btn', 'Sao chép');
+      c.type = 'button';
+      c.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        navigator.clipboard.writeText(e.word + ': ' + e.vi.join('; ')).then(function () { c.textContent = 'Đã chép ✓'; },
+          function () { c.textContent = 'Không chép được'; });
+      });
+      r.appendChild(c);
+      box.appendChild(r);
       return box;
     }
 
