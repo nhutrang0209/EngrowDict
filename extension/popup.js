@@ -144,7 +144,7 @@
         var b = h('button', 'hit' + (i === at && !picked ? ' on' : ''));
         b.type = 'button';
         var top = h('div', 'top');
-        top.appendChild(marked('b', e.word, v));
+        top.appendChild(e.how === 'head' ? marked('b', e.word, v) : h('b', '', e.word));
         if (e.pos) top.appendChild(h('i', '', e.pos));
         b.appendChild(top);
         if (e.via) {
@@ -152,7 +152,7 @@
           via.appendChild(marked('span', e.via, v));
           b.appendChild(via);
         }
-        b.appendChild(marked('span', e.vi.join('; '), v));
+        b.appendChild(e.how === 'mean' ? marked('span', e.vi.join('; '), v) : h('span', '', e.vi.join('; ')));
         b.addEventListener('click', function () { pick(e); });
         list.appendChild(b);
       });
@@ -168,7 +168,11 @@
      same mark the web page's list uses. */
   function marked(tag, text, typed) {
     var node = h(tag), k = EngrowDict.norm(typed.trim());
-    var i = k ? EngrowDict.norm(text).indexOf(k) : -1;
+    var low = EngrowDict.norm(text), i = -1;
+    if (k) {
+      i = low.lastIndexOf(k, 0) === 0 ? 0 : low.search(new RegExp('[\\s\\-(/]' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      i = i > 0 ? i + 1 : i === 0 ? 0 : low.indexOf(k);
+    }
     if (i < 0 || EngrowDict.norm(text).length !== text.length) {
       node.textContent = text;
       return node;

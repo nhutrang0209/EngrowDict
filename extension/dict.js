@@ -232,50 +232,57 @@ var EngrowDict = (function () {
         return norm(r[4].join(';')).split(/\s*[;\/]\s*/);
       });
     }
+    /* The web page's ranks, one step at a time, left to right:
+       0 the headword itself       1 another name it answers to, exactly
+       2 headword starts with it   3 another name starts with it
+       4 a word inside the headword starts with it
+       5 a word inside another name starts with it
+       6 anywhere in the headword
+       7-9 by Vietnamese meaning: exactly, at the start, anywhere. */
     var vi = looksVietnamese(q);
-    var via = {};
-    var r5 = function (n) { return dict.rows[n][5] || []; };
-    var buckets = [[], [], [], [], [], [], [], []];
+    var via = {}, how = {};
+    var buckets = [[], [], [], [], [], [], [], [], [], []];
     for (var i = 0; i < dict.rows.length; i++) {
       var w = dict.keys[i], s = -1;
       if (!vi) {
         if (w === k) s = 0;
         else if (w.lastIndexOf(k, 0) === 0) s = 2;
-        else if (w.indexOf(' ' + k) > -1) s = 3;
-        else if (k.length > 1 && w.indexOf(k) > -1) s = 4;
-        /* Another name it answers to, a step below the headword itself. */
+        else if (w.indexOf(' ' + k) > -1 || w.indexOf('-' + k) > -1) s = 4;
+        else if (w.indexOf(k) > -1) s = 6;
         var al = dict.alts[i];
         for (var x = 0; x < al.length; x++) {
-          var t = al[x] === k ? 1 : al[x].lastIndexOf(k, 0) === 0 ? 2
-            : al[x].indexOf(' ' + k) > -1 ? 3 : -1;
-          if (t > -1 && (s < 0 || t < s)) { s = t; via[i] = r5(i)[x]; }
+          var t = al[x] === k ? 1 : al[x].lastIndexOf(k, 0) === 0 ? 3
+            : al[x].indexOf(' ' + k) > -1 ? 5 : -1;
+          if (t > -1 && (s < 0 || t < s)) { s = t; via[i] = dict.rows[i][5][x]; }
         }
+        if (s > -1) how[i] = via[i] ? 'alt' : 'head';
       }
-      /* By meaning: one that is exactly what was typed, then one that starts
-         with it, then anywhere — "hạnh phúc" before "niềm hạnh phúc". */
       if (s < 0 && k.length > 1 && dict.vis[i].indexOf(k) > -1) {
-        var ms = dict.means[i], best = 7;
+        var ms = dict.means[i], best = 9;
         for (var m = 0; m < ms.length; m++) {
           var bare = ms[m].replace(/\([^)]*\)/g, ' ').replace(/[.\s]+/g, ' ').trim();
-          if (bare === k) { best = 5; break; }
-          if (bare.lastIndexOf(k, 0) === 0 || bare.split(/\s*,\s*/).indexOf(k) > -1) best = Math.min(best, 6);
+          if (bare === k) { best = 7; break; }
+          if (bare.lastIndexOf(k, 0) === 0 || bare.split(/\s*,\s*/).indexOf(k) > -1) best = Math.min(best, 8);
         }
-        s = vi ? best - 3 : best;
+        s = best;
+        how[i] = 'mean';
       }
       if (s > -1) buckets[s].push(i);
     }
+    /* A form of a word ("carried") reaches its headword when nothing is
+       spelt exactly that way. */
+    var lemma = -1;
     if (!vi && !buckets[0].length) {
-      var at = one(dict, k);
-      if (at > -1 && dict.keys[at] !== k) buckets[1].push(at);
+      lemma = one(dict, k);
+      if (lemma > -1) { buckets[0].push(lemma); how[lemma] = 'head'; }
     }
-    /* Among words found by their meaning, the one with fewest meanings is the
-       one that most means it: "felicity" before "bed". */
-    /* Among headwords, a→z, so "look at" comes before "lookout" as it does
-       on the web page and in a printed dictionary. */
+    /* a→z within a rank, so "look at" comes before "lookout"; among words
+       found by meaning, the one with fewest meanings first: "felicity"
+       before "bed". */
     var az = function (a, b) { return dict.keys[a] < dict.keys[b] ? -1 : dict.keys[a] > dict.keys[b] ? 1 : 0; };
-    if (!vi) for (var t2 = 2; t2 <= 4; t2++) buckets[t2].sort(az);
-    var few = function (a, b) { return dict.means[a].length - dict.means[b].length; };
-    for (var t = vi ? 2 : 5; t < buckets.length; t++) buckets[t].sort(few);
+    var few = function (a, b) { return dict.means[a].length - dict.means[b].length || az(a, b); };
+    for (var r = 1; r <= 6; r++) buckets[r].sort(az);
+    for (r = 7; r <= 9; r++) buckets[r].sort(few);
     var out = [], seen = {};
     for (var b = 0; b < buckets.length && out.length < limit; b++) {
       for (var j = 0; j < buckets[b].length && out.length < limit; j++) {
@@ -283,8 +290,9 @@ var EngrowDict = (function () {
         if (seen[n]) continue;
         seen[n] = true;
         var e = entryOf(dict.rows[n]);
-        e.exact = b < 2 && !via[n];
-        if (via[n] && dict.keys[n].indexOf(k) < 0) e.via = via[n];
+        e.exact = b === 0;
+        e.how = how[n];
+        if (how[n] === 'alt') e.via = via[n];
         out.push(e);
       }
     }

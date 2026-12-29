@@ -56,6 +56,12 @@ ok('  another name an entry answers to brings it up, and says which',
    sl.some(e => e.via && /look/.test(e.via)) && sl[0].word === 'look at', sl.map(e => e.word + (e.via ? ' (' + e.via + ')' : '')).join(', '));
 ok('  the other names are names, never a definition', rows.every(r => !r[5] || r[5].every(n => n.split(' ').length <= 4)));
 
+const s1 = D.search(dict, 'e');
+ok('  one letter: the headwords that begin with it come first, a to z',
+   s1.every(e => e.word.toLowerCase().startsWith('e') && e.how === 'head')
+   && s1.map(e => e.word.toLowerCase()).join('|') === s1.map(e => e.word.toLowerCase()).sort().join('|'),
+   s1.slice(0, 5).map(e => e.word).join(', '));
+
 const g = D.readGoogle([[['Xin chào, ', 'Hello, ', null], ['bạn khỏe không?', 'how are you?']], null, 'en']);
 ok('Google: the sentences joined, and the language it came from', g.text === 'Xin chào, bạn khỏe không?' && g.from === 'en');
 const g2 = D.readGoogle([[['chạy', 'run']], [['động từ', ['chạy', 'vận hành', 'điều hành']], ['danh từ', ['cuộc chạy']]], 'en']);
