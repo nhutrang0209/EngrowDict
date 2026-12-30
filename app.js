@@ -630,12 +630,13 @@
   function layout() {
     rows = [];
     var showMarks = !query.trim() && view !== "read";
-    var letter = null;
+    var letter = null, head = null;
     for (var i = 0; i < hits.length; i++) {
       var e = hits[i];
       if (showMarks) {
         var L = (e._w.charAt(0) || "#").toUpperCase();
-        if (L !== letter) { letter = L; rows.push({ mark: L }); }
+        if (L !== letter) { letter = L; head = { mark: L, n: 0 }; rows.push(head); }
+        head.n++;
       }
       rows.push({ e: e, i: i });
     }
@@ -679,11 +680,18 @@
     var q = norm(query.trim());
     var frag = document.createDocumentFragment();
     for (var i = from; i <= to; i++) {
-      frag.appendChild(rows[i].mark ? el("div", "letter-mark", rows[i].mark) : hitRow(rows[i], q));
+      frag.appendChild(rows[i].mark ? letterMark(rows[i]) : hitRow(rows[i], q));
     }
     windowBox.style.transform = "translateY(" + rows[from].y + "px)";
     windowBox.textContent = "";
     windowBox.appendChild(frag);
+  }
+
+  /* The letter, and how many of what is listed start with it. */
+  function letterMark(r) {
+    var d = el("div", "letter-mark", r.mark);
+    d.appendChild(el("span", "letter-count", r.n.toLocaleString("en-US")));
+    return d;
   }
 
   function hitRow(r, q) {

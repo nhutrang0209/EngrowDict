@@ -521,6 +521,9 @@ body.resizing { cursor: col-resize; user-select: none; }
   font-family: var(--mono); font-size: 10px; font-weight: 600;
   letter-spacing: .18em; color: var(--muted); text-transform: uppercase;
 }
+.letter-count { margin-left: 8px; font-weight: 500; letter-spacing: .04em; opacity: .75; }
+.letter-count::before { content: "("; }
+.letter-count::after { content: ")"; }
 .empty { padding: 32px 18px; color: var(--muted); font-size: 13px; }
 .empty .btn { margin-top: 14px; }
 
@@ -2825,12 +2828,13 @@ button.test-item:hover { background: var(--tint); }
   function layout() {
     rows = [];
     var showMarks = !query.trim() && view !== "read";
-    var letter = null;
+    var letter = null, head = null;
     for (var i = 0; i < hits.length; i++) {
       var e = hits[i];
       if (showMarks) {
         var L = (e._w.charAt(0) || "#").toUpperCase();
-        if (L !== letter) { letter = L; rows.push({ mark: L }); }
+        if (L !== letter) { letter = L; head = { mark: L, n: 0 }; rows.push(head); }
+        head.n++;
       }
       rows.push({ e: e, i: i });
     }
@@ -2874,11 +2878,18 @@ button.test-item:hover { background: var(--tint); }
     var q = norm(query.trim());
     var frag = document.createDocumentFragment();
     for (var i = from; i <= to; i++) {
-      frag.appendChild(rows[i].mark ? el("div", "letter-mark", rows[i].mark) : hitRow(rows[i], q));
+      frag.appendChild(rows[i].mark ? letterMark(rows[i]) : hitRow(rows[i], q));
     }
     windowBox.style.transform = "translateY(" + rows[from].y + "px)";
     windowBox.textContent = "";
     windowBox.appendChild(frag);
+  }
+
+  /* The letter, and how many of what is listed start with it. */
+  function letterMark(r) {
+    var d = el("div", "letter-mark", r.mark);
+    d.appendChild(el("span", "letter-count", r.n.toLocaleString("en-US")));
+    return d;
   }
 
   function hitRow(r, q) {
