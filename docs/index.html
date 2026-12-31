@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="build" content="349fbaab7f95">
+<meta name="build" content="42b37a889754">
 <meta name="description" content="Look up 11,558 English-Vietnamese entries: phonetics, English definitions, Vietnamese meanings.">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
@@ -940,7 +940,9 @@ dialog::backdrop { background: rgba(8, 14, 11, .5); backdrop-filter: blur(2px); 
 /* Given a size of its own, the form becomes a column: head and foot keep what
    they need and the senses take the rest, so pulling it taller shows more of
    them rather than more white. */
-#form-dlg.sized { display: flex; flex-direction: column; }
+/* Only while open: a display of its own on a shut dialog outranks the
+   browser's display: none, and Hide, Cancel and × would shut it unseen. */
+#form-dlg.sized[open] { display: flex; flex-direction: column; }
 #form-dlg.sized .dlg-body { flex: 1 1 auto; max-height: none; min-height: 0; }
 
 /* While it is being moved or pulled about: no text selection, no hovering over
